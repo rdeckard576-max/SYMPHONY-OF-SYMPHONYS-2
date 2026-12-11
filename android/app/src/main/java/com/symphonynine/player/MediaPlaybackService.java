@@ -14,6 +14,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Shader;
 import android.os.Build;
 import android.os.Bundle;
@@ -45,16 +46,18 @@ public class MediaPlaybackService extends Service {
     private static final String CUSTOM_ACTION_CLOSE = "com.symphonynine.player.CUSTOM_CLOSE";
 
     private MediaSessionCompat mediaSession;
-    private String currentTitle = "Symphony No. 9";
+    private String currentTitle = "Fang of Justice";
     private String currentArtist = "<unknown>";
     private String currentAlbum = "";
     private boolean currentPlaying = false;
     private boolean currentFavorite = false;
+    private boolean currentIsVideo = false;
     private long currentDurationMs = 0L;
     private long currentPositionMs = 0L;
     private float currentPlaybackRate = 1.0f;
     private Bitmap currentArtwork = null;
     private String lastArtworkSignature = "";
+    private boolean lastArtworkIsVideo = false;
 
     @Override
     public void onCreate() {
@@ -119,11 +122,12 @@ public class MediaPlaybackService extends Service {
             MediaButtonReceiver.handleIntent(mediaSession, intent);
             String action = intent.getAction();
             if (ACTION_UPDATE_MEDIA.equals(action)) {
-                currentTitle = safeStr(intent.getStringExtra("title"), "Symphony No. 9");
+                currentTitle = safeStr(intent.getStringExtra("title"), "Fang of Justice");
                 currentArtist = safeStr(intent.getStringExtra("artist"), "<unknown>");
                 currentAlbum = safeStr(intent.getStringExtra("album"), "");
                 currentPlaying = intent.getBooleanExtra("isPlaying", false);
                 currentFavorite = intent.getBooleanExtra("isFavorite", false);
+                currentIsVideo = intent.getBooleanExtra("isVideo", false);
                 currentDurationMs = Math.max(0L, intent.getLongExtra("durationMs", 0L));
                 currentPositionMs = Math.max(0L, intent.getLongExtra("positionMs", 0L));
                 currentPlaybackRate = Math.max(0.25f, intent.getFloatExtra("playbackRate", 1.0f));
@@ -131,28 +135,38 @@ public class MediaPlaybackService extends Service {
                 String artworkB64 = intent.getStringExtra("artworkBase64");
                 if (artworkB64 != null && !artworkB64.isEmpty()) {
                     String sig = artworkB64.length() + ":" + artworkB64.substring(0, Math.min(48, artworkB64.length()));
-                    if (!sig.equals(lastArtworkSignature)) {
+                    if (!sig.equals(lastArtworkSignature) || lastArtworkIsVideo != currentIsVideo || currentArtwork == null) {
                         Bitmap decoded = decodeArtworkBitmap(artworkB64);
                         if (decoded != null) {
-                            currentArtwork = decoded;
+                            currentArtwork = currentIsVideo ? applyVideoPlayBadge(decoded) : decoded;
                             lastArtworkSignature = sig;
+                            lastArtworkIsVideo = currentIsVideo;
                         }
                     }
-                } else {
+                } else if (!lastArtworkSignature.isEmpty() || lastArtworkIsVideo != currentIsVideo || currentArtwork == null) {
                     lastArtworkSignature = "";
-                    currentArtwork = createFallbackArtworkBitmap();
+                    lastArtworkIsVideo = currentIsVideo;
+                    Bitmap fallback = createFallbackArtworkBitmap(currentIsVideo);
+                    currentArtwork = currentIsVideo ? applyVideoPlayBadge(fallback) : fallback;
                 }
                 if (currentArtwork == null) {
-                    currentArtwork = createFallbackArtworkBitmap();
+                    Bitmap fallback = createFallbackArtworkBitmap(currentIsVideo);
+                    currentArtwork = currentIsVideo ? applyVideoPlayBadge(fallback) : fallback;
                 }
                 refreshPlaybackStateAndNotification();
             } else if (ACTION_UPDATE_POSITION.equals(action)) {
+                boolean prevPlaying = currentPlaying;
+                long prevDuration = currentDurationMs;
                 currentPlaying = intent.getBooleanExtra("isPlaying", currentPlaying);
                 long dur = intent.getLongExtra("durationMs", currentDurationMs);
                 if (dur > 0L) currentDurationMs = dur;
                 currentPositionMs = Math.max(0L, intent.getLongExtra("positionMs", currentPositionMs));
                 currentPlaybackRate = Math.max(0.25f, intent.getFloatExtra("playbackRate", currentPlaybackRate));
-                updateSessionMetadataAndState();
+                if (prevPlaying != currentPlaying || (prevDuration <= 0L && currentDurationMs > 0L)) {
+                    refreshPlaybackStateAndNotification();
+                } else {
+                    updateSessionMetadataAndState();
+                }
             } else if (ACTION_CLEAR_MEDIA.equals(action)) {
                 clearForegroundNotificationOnly();
             } else if (ACTION_CMD_PLAY_PAUSE.equals(action)) {
@@ -212,7 +226,7 @@ public class MediaPlaybackService extends Service {
         MediaMetadataCompat.Builder meta = new MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
-            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, currentAlbum.isEmpty() ? "Symphony No. 9" : currentAlbum)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, currentAlbum.isEmpty() ? "Fang of Justice" : currentAlbum)
             .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, Math.max(0L, currentDurationMs));
         if (currentArtwork != null) {
             meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, currentArtwork);
@@ -339,7 +353,7 @@ public class MediaPlaybackService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
-                "Symphony No. 9 Media Player",
+                "Fang of Justice Media Player",
                 NotificationManager.IMPORTANCE_LOW
             );
             channel.setDescription("Lock screen and notification playback controls");
@@ -362,18 +376,62 @@ public class MediaPlaybackService extends Service {
         }
     }
 
-    private Bitmap createFallbackArtworkBitmap() {
+    private Bitmap applyVideoPlayBadge(Bitmap src) {
+        if (src == null) return null;
+        try {
+            int w = Math.max(1, src.getWidth());
+            int h = Math.max(1, src.getHeight());
+            Bitmap out = src.copy(Bitmap.Config.ARGB_8888, true);
+            if (out == null) return src;
+            Canvas canvas = new Canvas(out);
+
+            float minDim = Math.min(w, h);
+            float badgeSize = Math.max(24f, minDim * 0.16f);
+            float padX = Math.max(12f, minDim * 0.085f);
+            float padBottom = Math.max(12f, minDim * 0.085f);
+            float left = padX;
+            float bottom = h - padBottom;
+            float top = bottom - badgeSize;
+
+            Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+            shadow.setColor(Color.argb(128, 0, 0, 0));
+            canvas.drawCircle(left + badgeSize * 0.38f, (top + bottom) * 0.5f, badgeSize * 0.85f, shadow);
+
+            Paint tri = new Paint(Paint.ANTI_ALIAS_FLAG);
+            tri.setColor(Color.WHITE);
+            tri.setStyle(Paint.Style.FILL);
+            Path path = new Path();
+            path.moveTo(left, top);
+            path.lineTo(left, bottom);
+            path.lineTo(left + badgeSize * 0.86f, (top + bottom) * 0.5f);
+            path.close();
+            canvas.drawPath(path, tri);
+            return out;
+        } catch (Exception ignored) {
+            return src;
+        }
+    }
+
+    private Bitmap createFallbackArtworkBitmap(boolean isVideo) {
         int size = 256;
         Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
         bg.setShader(new LinearGradient(0, 0, size, size, Color.parseColor("#1f1932"), Color.parseColor("#09090b"), Shader.TileMode.CLAMP));
         canvas.drawRect(0, 0, size, size, bg);
-        Paint note = new Paint(Paint.ANTI_ALIAS_FLAG);
-        note.setColor(Color.parseColor("#fde68a"));
-        canvas.drawCircle(104, 170, 22, note);
-        canvas.drawRect(120, 74, 134, 170, note);
-        canvas.drawRect(120, 74, 172, 94, note);
+        if (!isVideo) {
+            Paint note = new Paint(Paint.ANTI_ALIAS_FLAG);
+            note.setColor(Color.parseColor("#fde68a"));
+            canvas.drawCircle(104, 170, 22, note);
+            canvas.drawRect(120, 74, 134, 170, note);
+            canvas.drawRect(120, 74, 172, 94, note);
+        } else {
+            Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+            ring.setColor(Color.argb(60, 56, 189, 248));
+            ring.setStyle(Paint.Style.STROKE);
+            ring.setStrokeWidth(6f);
+            canvas.drawCircle(size * 0.5f, size * 0.5f, 52f, ring);
+        }
         return bmp;
     }
 

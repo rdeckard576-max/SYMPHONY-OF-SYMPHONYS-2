@@ -10,12 +10,23 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 android {
     namespace = "com.symphonynine.player"
     compileSdk = rootProject.ext.compileSdkVersion
+    signingConfigs {
+        symphonyUpgrade {
+            storeFile file('symphony-upgrade.keystore')
+            storeType 'PKCS12'
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
     defaultConfig {
         applicationId "com.symphonynine.player"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        def computedVersionCode = (int) Math.max(2L, (System.currentTimeMillis() / 60000L))
+        def buildRun = System.getenv("GITHUB_RUN_NUMBER")
+        versionCode computedVersionCode
+        versionName buildRun ? "1.0.${buildRun}" : "1.0.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -24,7 +35,11 @@ android {
         }
     }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.symphonyUpgrade
+        }
         release {
+            signingConfig signingConfigs.symphonyUpgrade
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

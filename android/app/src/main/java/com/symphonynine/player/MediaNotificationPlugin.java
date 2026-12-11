@@ -47,6 +47,15 @@ public class MediaNotificationPlugin extends Plugin {
         plugin.notifyListeners("mediaAction", data);
     }
 
+    public static void emitScreenState(boolean screenOn, long idleMs) {
+        MediaNotificationPlugin plugin = instanceRef.get();
+        if (plugin == null) return;
+        JSObject data = new JSObject();
+        data.put("screenOn", screenOn);
+        data.put("idleMs", idleMs);
+        plugin.notifyListeners("screenState", data);
+    }
+
     @Override
     public void load() {
         super.load();
@@ -104,18 +113,49 @@ public class MediaNotificationPlugin extends Plugin {
         notifyListeners("systemVolume", data);
     }
 
+    private long readLongArg(PluginCall call, String name, long fallback) {
+        Object val = call.getData().opt(name);
+        if (val instanceof Number) {
+            return ((Number) val).longValue();
+        }
+        if (val instanceof String) {
+            try {
+                return Math.round(Double.parseDouble((String) val));
+            } catch (Exception ignored) {
+                return fallback;
+            }
+        }
+        return fallback;
+    }
+
+    private float readFloatArg(PluginCall call, String name, float fallback) {
+        Object val = call.getData().opt(name);
+        if (val instanceof Number) {
+            return ((Number) val).floatValue();
+        }
+        if (val instanceof String) {
+            try {
+                return Float.parseFloat((String) val);
+            } catch (Exception ignored) {
+                return fallback;
+            }
+        }
+        return fallback;
+    }
+
     @PluginMethod
     public void updateMedia(PluginCall call) {
         Intent intent = new Intent(getContext(), MediaPlaybackService.class);
         intent.setAction(MediaPlaybackService.ACTION_UPDATE_MEDIA);
-        intent.putExtra("title", call.getString("title", "Symphony No. 9"));
+        intent.putExtra("title", call.getString("title", "Fang of Justice"));
         intent.putExtra("artist", call.getString("artist", "<unknown>"));
         intent.putExtra("album", call.getString("album", ""));
         intent.putExtra("isPlaying", Boolean.TRUE.equals(call.getBoolean("isPlaying", false)));
         intent.putExtra("isFavorite", Boolean.TRUE.equals(call.getBoolean("isFavorite", false)));
-        intent.putExtra("durationMs", call.getLong("durationMs", 0L));
-        intent.putExtra("positionMs", call.getLong("positionMs", 0L));
-        intent.putExtra("playbackRate", call.getFloat("playbackRate", 1.0f));
+        intent.putExtra("isVideo", Boolean.TRUE.equals(call.getBoolean("isVideo", false)));
+        intent.putExtra("durationMs", readLongArg(call, "durationMs", 0L));
+        intent.putExtra("positionMs", readLongArg(call, "positionMs", 0L));
+        intent.putExtra("playbackRate", readFloatArg(call, "playbackRate", 1.0f));
         String art = call.getString("artworkBase64");
         if (art != null) intent.putExtra("artworkBase64", art);
 
@@ -134,9 +174,9 @@ public class MediaNotificationPlugin extends Plugin {
         Intent intent = new Intent(getContext(), MediaPlaybackService.class);
         intent.setAction(MediaPlaybackService.ACTION_UPDATE_POSITION);
         intent.putExtra("isPlaying", Boolean.TRUE.equals(call.getBoolean("isPlaying", false)));
-        intent.putExtra("durationMs", call.getLong("durationMs", 0L));
-        intent.putExtra("positionMs", call.getLong("positionMs", 0L));
-        intent.putExtra("playbackRate", call.getFloat("playbackRate", 1.0f));
+        intent.putExtra("durationMs", readLongArg(call, "durationMs", 0L));
+        intent.putExtra("positionMs", readLongArg(call, "positionMs", 0L));
+        intent.putExtra("playbackRate", readFloatArg(call, "playbackRate", 1.0f));
         try {
             getContext().startService(intent);
         } catch (Exception ignored) {}
@@ -194,15 +234,15 @@ public class MediaNotificationPlugin extends Plugin {
 
     @PluginMethod
     public void setFloatingOverlay(PluginCall call) {
-        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
         Activity activity = getActivity();
         if (activity != null) {
             activity.runOnUiThread(() -> {
-                if (enabled) {
-                    activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                } else {
+                try {
                     activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                }
+                    if (getBridge() != null && getBridge().getWebView() != null) {
+                        getBridge().getWebView().setKeepScreenOn(false);
+                    }
+                } catch (Exception ignored) {}
             });
         }
         call.resolve();

@@ -210,7 +210,6 @@ public class InternalStoragePlugin extends Plugin {
 
     @PluginMethod
     public void requestHardwareAcceleration(PluginCall call) {
-        boolean keepScreenOn = Boolean.TRUE.equals(call.getBoolean("keepScreenOn", false));
         Activity activity = getActivity();
         boolean windowHw = false;
         boolean webViewHw = false;
@@ -224,14 +223,10 @@ public class InternalStoragePlugin extends Plugin {
                     activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
                     flags[0] = (activity.getWindow().getAttributes().flags
                         & WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED) != 0;
-                    if (keepScreenOn) {
-                        activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                        flags[3] = true;
-                    } else {
-                        activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    }
+                    activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     if (getBridge() != null && getBridge().getWebView() != null) {
                         WebView wv = getBridge().getWebView();
+                        wv.setKeepScreenOn(false);
                         wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
                         flags[1] = wv.isHardwareAccelerated();
                         flags[2] = wv.getLayerType() == View.LAYER_TYPE_HARDWARE;
@@ -243,7 +238,7 @@ public class InternalStoragePlugin extends Plugin {
             windowHw = true;
             webViewHw = true;
             layerHw = true;
-            keepScreenApplied = keepScreenOn;
+            keepScreenApplied = false;
         }
 
         JSArray decoders4K = new JSArray();
