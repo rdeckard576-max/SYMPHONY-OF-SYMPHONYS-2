@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['favicon.png', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
           id: '/',
-          name: 'Symphony No. 9',
-          short_name: 'Symphony 9',
+          name: 'Fang of Justice',
+          short_name: 'Fang of Justice',
           description:
             'Lightweight OLED local audio player, real-time device file manager, 4K GIF wallpaper studio, and themed PDF reader.',
           theme_color: '#09090b',

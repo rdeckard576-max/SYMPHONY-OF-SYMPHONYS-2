@@ -265,7 +265,7 @@ async function startServer(): Promise<void> {
   });
 
   app.get('/api/download-html', (_req: Request, res: Response) => {
-    const standaloneHtml = path.resolve(__dirname, 'symphony-no-9.html');
+    const standaloneHtml = path.resolve(__dirname, 'fang-of-justice.html');
     const distHtml = path.resolve(__dirname, 'dist', 'index.html');
     const rootHtml = path.resolve(__dirname, 'index.html');
     const targetPath = fs.existsSync(standaloneHtml)
@@ -278,12 +278,12 @@ async function startServer(): Promise<void> {
       return;
     }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="symphony-no-9.html"');
+    res.setHeader('Content-Disposition', 'attachment; filename="fang-of-justice.html"');
     res.sendFile(targetPath);
   });
 
-  app.get('/symphony-no-9.html', (_req: Request, res: Response) => {
-    const standaloneHtml = path.resolve(__dirname, 'symphony-no-9.html');
+  app.get(['/fang-of-justice.html', '/symphony-no-9.html'], (_req: Request, res: Response) => {
+    const standaloneHtml = path.resolve(__dirname, 'fang-of-justice.html');
     if (!fs.existsSync(standaloneHtml)) {
       res.status(404).json({ error: 'Standalone HTML bundle not built yet.' });
       return;
@@ -337,7 +337,7 @@ async function startServer(): Promise<void> {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Symphony No. 9 server listening on http://0.0.0.0:${PORT}`);
+    console.log(`Fang of Justice server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

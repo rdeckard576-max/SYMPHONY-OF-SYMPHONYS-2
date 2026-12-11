@@ -40,7 +40,7 @@ function inlinePdfWorkerPlugin(): Plugin {
 
 function symphonySingleFilePostPlugin(): Plugin {
   const publicDir = path.resolve(ROOT_DIR, 'public');
-  const rootOutputHtml = path.resolve(ROOT_DIR, 'symphony-no-9.html');
+  const rootOutputHtml = path.resolve(ROOT_DIR, 'fang-of-justice.html');
 
   return {
     name: 'symphony-singlefile-html-post',
