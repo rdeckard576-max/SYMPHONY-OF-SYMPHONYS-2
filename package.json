@@ -11,7 +11,7 @@
     "start": "node server.ts",
     "build": "vite build",
     "build:html": "vite build --config vite.singlefile.config.ts",
-    "build:win": "npm run build && electron-builder --win --x64 --config electron-builder.json",
+    "build:win": "npm run build && electron-builder --win --x64 --publish never --config electron-builder.json",
     "electron:start": "electron .",
     "preview": "vite preview",
     "clean": "rm -rf dist release-win server.js",
