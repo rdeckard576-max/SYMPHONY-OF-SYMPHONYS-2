@@ -1,0 +1,50 @@
+{
+  "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
+  "appId": "com.symphonynine.player",
+  "productName": "Fang of Justice",
+  "directories": {
+    "output": "release-win"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*",
+    "package.json"
+  ],
+  "extraResources": [
+    {
+      "from": "node_modules/@ffmpeg/ffmpeg/dist/esm",
+      "to": "ffmpeg",
+      "filter": ["**/*"]
+    },
+    {
+      "from": "node_modules/@ffmpeg/core/dist/esm",
+      "to": "ffmpeg",
+      "filter": ["**/*"]
+    }
+  ],
+  "win": {
+    "icon": "electron/icon.png",
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ]
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "perMachine": false,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Fang of Justice",
+    "artifactName": "Fang-of-Justice-Setup.exe"
+  },
+  "portable": {
+    "artifactName": "Fang-of-Justice-Portable.exe"
+  }
+}

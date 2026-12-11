@@ -1,15 +1,20 @@
 {
-  "name": "react-example",
+  "name": "fang-of-justice",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.2",
+  "description": "Fang of Justice — local OLED audio, video, wallpaper, and PDF media player",
+  "author": "Fang of Justice",
+  "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",
     "build": "vite build",
     "build:html": "vite build --config vite.singlefile.config.ts",
+    "build:win": "npm run build && electron-builder --win --x64 --config electron-builder.json",
+    "electron:start": "electron .",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist release-win server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
