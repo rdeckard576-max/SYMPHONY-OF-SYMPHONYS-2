@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Symphony No. 9 — Audio Player, Files &amp; PDF Reader</title>
+    <meta
+      name="description"
+      content="Lightweight OLED local audio player, real-time device file manager, 4K GIF wallpaper studio, and themed PDF reader."
+    />
+    <meta property="og:title" content="Symphony No. 9 — Audio Player, Files &amp; PDF Reader" />
+    <meta
+      property="og:description"
+      content="Lightweight OLED local audio player, real-time device file manager, 4K GIF wallpaper studio, and themed PDF reader."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#09090b" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Symphony 9" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#09090b] text-zinc-100 antialiased selection:bg-violet-600/40 selection:text-white">
+    <div id="root">
+      <div
+        id="boot-fallback"
+        style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#09090b;color:#e4e4e7;font-family:system-ui,-apple-system,sans-serif;padding:24px;text-align:center;"
+      >
+        <div style="font-size:16px;font-weight:600;letter-spacing:0.02em;">Symphony No. 9</div>
+        <div id="boot-status" style="margin-top:8px;font-size:12px;color:#a1a1aa;">Loading player...</div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        function showBootError(msg) {
+          if (window.__SYMPHONY_MOUNTED__) return;
+          var el = document.getElementById('boot-status');
+          if (!el) return;
+          el.style.color = '#fca5a5';
+          el.style.maxWidth = '360px';
+          el.style.wordBreak = 'break-word';
+          el.textContent = 'Startup error: ' + msg;
+        }
+        window.addEventListener('error', function (e) {
+          showBootError((e && (e.message || (e.error && e.error.message))) || 'Script error');
+        });
+        window.addEventListener('unhandledrejection', function (e) {
+          var r = e && e.reason;
+          showBootError((r && (r.message || String(r))) || 'Unhandled promise rejection');
+        });
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
