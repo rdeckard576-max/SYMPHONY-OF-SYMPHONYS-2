@@ -566,33 +566,61 @@ export function subscribeNativeMediaActions(handlers: {
 export function subscribeNativeScreenState(
   onScreenState: (evt: { screenOn: boolean; idleMs: number }) => void
 ): () => void {
-  const nativePlugin = getNativeMediaPlugin();
-  if (!nativePlugin?.addListener) return () => {};
-  let handle: { remove: () => void } | null = null;
+  const cleanups: Array<() => void> = [];
   let active = true;
-  try {
-    const maybePromise = nativePlugin.addListener('screenState', (evt) => {
-      if (!active) return;
-      const screenOn = evt.screenOn !== false;
-      const rawIdle = evt.idleMs;
-      const idleMs = typeof rawIdle === 'number' && Number.isFinite(rawIdle) ? rawIdle : 0;
-      onScreenState({ screenOn, idleMs });
-    });
-    Promise.resolve(maybePromise)
-      .then((h) => {
-        if (!active) h?.remove?.();
-        else handle = h || null;
-      })
-      .catch(() => {});
-  } catch {
-    // Ignore
-  }
-  return () => {
-    active = false;
+
+  if (typeof window !== 'undefined' && window.symphonyDesktop?.onPowerStateChange) {
     try {
-      handle?.remove?.();
+      const unsubDesktop = window.symphonyDesktop.onPowerStateChange((evt) => {
+        if (!active) return;
+        const screenOn = evt.screenOn !== false;
+        const rawIdle = evt.idleMs;
+        const idleMs = typeof rawIdle === 'number' && Number.isFinite(rawIdle) ? rawIdle : 0;
+        onScreenState({ screenOn, idleMs });
+      });
+      if (typeof unsubDesktop === 'function') cleanups.push(unsubDesktop);
     } catch {
       // Ignore
+    }
+  }
+
+  const nativePlugin = getNativeMediaPlugin();
+  if (nativePlugin?.addListener) {
+    let handle: { remove: () => void } | null = null;
+    try {
+      const maybePromise = nativePlugin.addListener('screenState', (evt) => {
+        if (!active) return;
+        const screenOn = evt.screenOn !== false;
+        const rawIdle = evt.idleMs;
+        const idleMs = typeof rawIdle === 'number' && Number.isFinite(rawIdle) ? rawIdle : 0;
+        onScreenState({ screenOn, idleMs });
+      });
+      Promise.resolve(maybePromise)
+        .then((h) => {
+          if (!active) h?.remove?.();
+          else handle = h || null;
+        })
+        .catch(() => {});
+    } catch {
+      // Ignore
+    }
+    cleanups.push(() => {
+      try {
+        handle?.remove?.();
+      } catch {
+        // Ignore
+      }
+    });
+  }
+
+  return () => {
+    active = false;
+    for (const fn of cleanups) {
+      try {
+        fn();
+      } catch {
+        // Ignore
+      }
     }
   };
 }

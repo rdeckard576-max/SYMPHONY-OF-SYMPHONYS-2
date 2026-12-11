@@ -6,6 +6,10 @@ declare global {
     __SYMPHONY_MOUNTED__?: boolean;
     symphonyDesktop?: {
       isDesktop?: boolean;
+      platform?: string;
+      onPowerStateChange?: (
+        callback: (evt: { screenOn: boolean; idleMs?: number }) => void
+      ) => () => void;
     };
     showDirectoryPicker?: (options?: {
       id?: string;
