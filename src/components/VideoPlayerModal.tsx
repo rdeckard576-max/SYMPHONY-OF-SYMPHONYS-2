@@ -1,5 +1,15 @@
 import { formatBytes, formatDuration, resolveEntryFile } from "../lib/fileSystem";
-import { configureNativeMediaController } from "../lib/mediaNotification";
+import { loadAudioEngineSettings } from "../lib/audioDsp";
+import {
+	captureVideoThumbnailDataUrl,
+	clearAndroidMediaNotification,
+	configureNativeMediaController,
+	setActiveMediaSessionOwner,
+	subscribeNativeMediaActions,
+	subscribeNativeScreenState,
+	syncAndroidMediaNotification,
+	updateAndroidMediaPosition,
+} from "../lib/mediaNotification";
 import { openNativeVideoExternal, requestVideoHardwareAcceleration } from "../lib/nativeStorage";
 import {
 	loadVideoBookmarks,
@@ -158,6 +168,30 @@ function formatShortCountdown(totalSec: number): string {
 	return `${m}:${String(rem).padStart(2, "0")}`;
 }
 
+const VIDEO_FAVORITES_STORAGE_KEY = "symphony_video_favorites_v1";
+
+function loadVideoFavoriteMap(): Record<string, boolean> {
+	try {
+		const raw = localStorage.getItem(VIDEO_FAVORITES_STORAGE_KEY);
+		if (!raw) return {};
+		const parsed = JSON.parse(raw);
+		return parsed && typeof parsed === "object" ? (parsed as Record<string, boolean>) : {};
+	} catch {
+		return {};
+	}
+}
+
+function saveVideoFavorite(videoId: string, favorite: boolean): void {
+	try {
+		const map = loadVideoFavoriteMap();
+		if (favorite) map[videoId] = true;
+		else delete map[videoId];
+		localStorage.setItem(VIDEO_FAVORITES_STORAGE_KEY, JSON.stringify(map));
+	} catch {
+		// Ignore localStorage quota failure
+	}
+}
+
 export const VideoPlayerModal = ({
 	entry,
 	videoPlaylist = [],
@@ -244,16 +278,26 @@ export const VideoPlayerModal = ({
 
 	const [bookmarks, setBookmarks] = useState<VideoBookmark[]>([]);
 	const [bookmarkDraftLabel, setBookmarkDraftLabel] = useState("");
+	const [videoArtworkDataUrl, setVideoArtworkDataUrl] = useState<string | null>(null);
+	const [isVideoFavorite, setIsVideoFavorite] = useState(false);
 
 	const lastTimeUpdateRef = useRef(0);
+	const lastMediaPosSyncRef = useRef(0);
+	const currentTimeRef = useRef(0);
+	currentTimeRef.current = currentTime;
+	const durationRef = useRef(0);
+	durationRef.current = duration;
 	const decoderModeRef = useRef<DecoderMode>("HW");
 	const wantAutoPlayRef = useRef(true);
 	const isPlayingRef = useRef(true);
+	const pausedByFocusRef = useRef(false);
 	const restoredSubInitForIdRef = useRef<string | null>(null);
 	const entryRef = useRef<FileEntry | null>(entry);
 	entryRef.current = entry;
 	const onProgressUpdatedRef = useRef(onProgressUpdated);
 	onProgressUpdatedRef.current = onProgressUpdated;
+	const onCloseRef = useRef(onClose);
+	onCloseRef.current = onClose;
 	const universalAbortRef = useRef<AbortController | null>(null);
 	const universalFallbackAttemptRef = useRef<"none" | "remux-or-auto" | "force-transcode">("none");
 	const nativeBlobUrlRef = useRef<string | null>(null);
@@ -507,11 +551,15 @@ export const VideoPlayerModal = ({
 		}
 
 		lastSavedProgressSecRef.current = -10;
+		lastMediaPosSyncRef.current = 0;
+		pausedByFocusRef.current = false;
 		restoredResumeForIdRef.current = null;
 		wantAutoPlayRef.current = true;
 		setResumePromptSec(null);
 		setCurrentTime(0);
 		setDuration(activeEntry.durationSec || 0);
+		setIsVideoFavorite(Boolean(loadVideoFavoriteMap()[activeEntry.id]));
+		setVideoArtworkDataUrl(null);
 		setIsPlaying(true);
 		setActiveSheet(null);
 		setSubtitleDelaySec(0);
@@ -592,7 +640,7 @@ export const VideoPlayerModal = ({
 		const is4kVideo = Boolean(entry.is4k || Math.max(effW, effH) >= 3800 || Math.min(effW, effH) >= 2100);
 		(async () => {
 			const [hwRes, ctrlRes] = await Promise.all([
-				requestVideoHardwareAcceleration({ keepScreenOn: isPlaying, preferHighRes: preferHw }),
+				requestVideoHardwareAcceleration({ keepScreenOn: false, preferHighRes: preferHw }),
 				configureNativeMediaController({
 					preferHardwareDecoder: preferHw,
 					decoderMode,
@@ -838,17 +886,17 @@ export const VideoPlayerModal = ({
 		[entry, videoPlaylist]
 	);
 
-	const handlePrevVideo = () => {
+	const handlePrevVideo = useCallback(() => {
 		if (!onSelectVideo || videoPlaylist.length === 0) {
 			seekBy(-10);
 			return;
 		}
-		if (currentTime > 4 || videoPlaylist.length <= 1) {
+		if (currentTimeRef.current > 4 || videoPlaylist.length <= 1) {
 			seekTo(0, "Restarted · 0:00");
 			return;
 		}
 		onSelectVideo(videoPlaylist[currentVideoIndex > 0 ? currentVideoIndex - 1 : videoPlaylist.length - 1]);
-	};
+	}, [onSelectVideo, videoPlaylist, currentVideoIndex, seekBy, seekTo]);
 
 	const handleNextVideo = useCallback(() => {
 		if (!onSelectVideo || videoPlaylist.length <= 1) {
@@ -857,6 +905,170 @@ export const VideoPlayerModal = ({
 		}
 		onSelectVideo(videoPlaylist[(Math.max(0, currentVideoIndex) + 1) % videoPlaylist.length]);
 	}, [onSelectVideo, videoPlaylist, currentVideoIndex, seekBy]);
+
+	const togglePlayPauseRef = useRef(togglePlayPause);
+	togglePlayPauseRef.current = togglePlayPause;
+	const seekToRef = useRef(seekTo);
+	seekToRef.current = seekTo;
+	const seekByRef = useRef(seekBy);
+	seekByRef.current = seekBy;
+	const handlePrevVideoRef = useRef(handlePrevVideo);
+	handlePrevVideoRef.current = handlePrevVideo;
+	const handleNextVideoRef = useRef(handleNextVideo);
+	handleNextVideoRef.current = handleNextVideo;
+
+	const tryCaptureVideoFrameArtwork = useCallback(() => {
+		if (videoArtworkDataUrl) return;
+		const captured = captureVideoThumbnailDataUrl(videoRef.current);
+		if (captured) setVideoArtworkDataUrl(captured);
+	}, [videoArtworkDataUrl]);
+
+	useEffect(() => {
+		if (!entry) return;
+		setActiveMediaSessionOwner("video");
+		const displayName = entry.name.replace(/\.[^.]+$/, "");
+		const effDur =
+			durationRef.current > 0
+				? durationRef.current
+				: videoRef.current?.duration && Number.isFinite(videoRef.current.duration)
+					? videoRef.current.duration
+					: entry.durationSec || 0;
+		const effPos = videoRef.current?.currentTime ?? currentTimeRef.current ?? 0;
+
+		void syncAndroidMediaNotification({
+			title: displayName,
+			artist: "<unknown>",
+			album: "Fang of Justice",
+			isPlaying,
+			isFavorite: isVideoFavorite,
+			durationSec: effDur,
+			positionSec: effPos,
+			playbackRate: effectivePlaybackRate,
+			artworkDataUrl: videoArtworkDataUrl,
+			isVideo: true,
+		});
+	}, [entry, isPlaying, isVideoFavorite, duration, videoArtworkDataUrl, effectivePlaybackRate]);
+
+	const mutedRef = useRef(muted);
+	mutedRef.current = muted;
+	const volumeRef = useRef(volume);
+	volumeRef.current = volume;
+
+	useEffect(() => {
+		if (!entry) return;
+		setActiveMediaSessionOwner("video");
+
+		const onPlayCmd = () => {
+			const v = videoRef.current;
+			if (!v) return;
+			wantAutoPlayRef.current = true;
+			const ctx = audioCtxRef.current;
+			if (ctx?.state === "suspended") ctx.resume().catch(() => {});
+			v.play()
+				.then(() => setIsPlaying(true))
+				.catch(() => setIsPlaying(false));
+		};
+		const onPauseCmd = () => {
+			const v = videoRef.current;
+			if (!v) return;
+			wantAutoPlayRef.current = false;
+			v.pause();
+			setIsPlaying(false);
+		};
+		const onSeekCmd = (sec: number) => {
+			const v = videoRef.current;
+			if (!v) return;
+			const maxD = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : durationRef.current;
+			const clamped = Math.max(0, maxD > 0 ? Math.min(maxD, sec) : sec);
+			v.currentTime = clamped;
+			setCurrentTime(clamped);
+			updateAndroidMediaPosition(maxD, clamped, !v.paused, v.playbackRate || 1);
+		};
+		const onStopCmd = () => {
+			const v = videoRef.current;
+			if (v) {
+				wantAutoPlayRef.current = false;
+				v.pause();
+			}
+			setIsPlaying(false);
+			clearAndroidMediaNotification();
+			onCloseRef.current();
+		};
+		const onFavCmd = () => {
+			const active = entryRef.current;
+			if (!active) return;
+			setIsVideoFavorite((prev) => {
+				const next = !prev;
+				saveVideoFavorite(active.id, next);
+				return next;
+			});
+		};
+
+		if ("mediaSession" in navigator) {
+			const safeSetHandler = (action: MediaSessionAction, handler: MediaSessionActionHandler) => {
+				try {
+					navigator.mediaSession.setActionHandler(action, handler);
+				} catch {}
+			};
+			safeSetHandler("play", onPlayCmd);
+			safeSetHandler("pause", onPauseCmd);
+			safeSetHandler("previoustrack", () => handlePrevVideoRef.current());
+			safeSetHandler("nexttrack", () => handleNextVideoRef.current());
+			safeSetHandler("stop", onStopCmd);
+			safeSetHandler("seekbackward", (d) => seekByRef.current(-(d.seekOffset || 10)));
+			safeSetHandler("seekforward", (d) => seekByRef.current(d.seekOffset || 10));
+			safeSetHandler("seekto", (d) => {
+				if (typeof d.seekTime === "number") onSeekCmd(d.seekTime);
+			});
+		}
+
+		const unsubNative = subscribeNativeMediaActions({
+			onPlay: onPlayCmd,
+			onPause: onPauseCmd,
+			onPrev: () => handlePrevVideoRef.current(),
+			onNext: () => handleNextVideoRef.current(),
+			onFavorite: onFavCmd,
+			onSeekTo: onSeekCmd,
+			onStop: onStopCmd,
+			onFocusPause: () => {
+				const v = videoRef.current;
+				if (v && !v.paused) {
+					pausedByFocusRef.current = true;
+					onPauseCmd();
+				}
+			},
+			onFocusRegain: () => {
+				const v = videoRef.current;
+				if (pausedByFocusRef.current && v && v.paused) {
+					pausedByFocusRef.current = false;
+					onPlayCmd();
+				}
+			},
+			onFocusDuck: (ducking) => {
+				const v = videoRef.current;
+				if (v) v.volume = ducking ? Math.min(v.volume, 0.25) : mutedRef.current ? 0 : volumeRef.current;
+			},
+		});
+
+		const unsubScreen = subscribeNativeScreenState(({ screenOn, idleMs }) => {
+			if (screenOn) return;
+			const behavior = loadAudioEngineSettings().screenOffBehavior ?? "pause-inactive";
+			if (behavior === "keep-playing") return;
+			if (behavior === "pause-always" || idleMs >= 14000) {
+				const v = videoRef.current;
+				if (v && !v.paused) {
+					onPauseCmd();
+				}
+			}
+		});
+
+		return () => {
+			unsubScreen();
+			unsubNative();
+			clearAndroidMediaNotification();
+			setActiveMediaSessionOwner("audio");
+		};
+	}, [entry]);
 
 	const applyDecoderModeChange = useCallback(
 		(next: DecoderMode) => {
@@ -1476,8 +1688,8 @@ export const VideoPlayerModal = ({
 						}}
 						onLoadedMetadata={(e) => {
 							const v = e.currentTarget;
-							const vidDur = Number.isFinite(v.duration) ? v.duration : 0;
-							setDuration(vidDur);
+							const vidDur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+							if (vidDur > 0) setDuration(vidDur);
 							setVideoDims({ w: v.videoWidth || 0, h: v.videoHeight || 0 });
 							setIsBuffering(false);
 							setPlaybackError(null);
@@ -1496,10 +1708,29 @@ export const VideoPlayerModal = ({
 									}, 6000);
 								}
 							}
+							updateAndroidMediaPosition(vidDur || duration, v.currentTime || 0, !v.paused, effectivePlaybackRate);
+						}}
+						onDurationChange={(e) => {
+							const v = e.currentTarget;
+							if (Number.isFinite(v.duration) && v.duration > 0) {
+								setDuration(v.duration);
+								updateAndroidMediaPosition(v.duration, v.currentTime || 0, !v.paused, effectivePlaybackRate);
+							}
+						}}
+						onLoadedData={(e) => {
+							const v = e.currentTarget;
+							if (Number.isFinite(v.duration) && v.duration > 0 && duration <= 0) {
+								setDuration(v.duration);
+							}
+							tryCaptureVideoFrameArtwork();
 						}}
 						onWaiting={() => setIsBuffering(true)}
 						onCanPlay={(e) => {
 							const v = e.currentTarget;
+							if (Number.isFinite(v.duration) && v.duration > 0 && duration <= 0) {
+								setDuration(v.duration);
+							}
+							tryCaptureVideoFrameArtwork();
 							setIsBuffering(false);
 							setPlaybackError(null);
 							if (wantAutoPlayRef.current && v.paused) {
@@ -1515,15 +1746,26 @@ export const VideoPlayerModal = ({
 									});
 							}
 						}}
+						onSeeked={(e) => {
+							const v = e.currentTarget;
+							const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : duration;
+							setCurrentTime(v.currentTime);
+							tryCaptureVideoFrameArtwork();
+							updateAndroidMediaPosition(d, v.currentTime, !v.paused, effectivePlaybackRate);
+						}}
 						onTimeUpdate={(e) => {
 							const v = e.currentTarget;
 							const t = v.currentTime;
-							const d = Number.isFinite(v.duration) ? v.duration : duration;
+							const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : duration;
+							if (Number.isFinite(v.duration) && v.duration > 0 && Math.abs(v.duration - duration) > 0.4) {
+								setDuration(v.duration);
+							}
 
 							// A-B Loop enforcement
 							if (abLoop.active && abLoop.a !== null && abLoop.b !== null && t >= abLoop.b) {
 								v.currentTime = abLoop.a;
 								setCurrentTime(abLoop.a);
+								updateAndroidMediaPosition(d, abLoop.a, !v.paused, effectivePlaybackRate);
 								return;
 							}
 
@@ -1533,6 +1775,10 @@ export const VideoPlayerModal = ({
 							}
 
 							const nowMs = performance.now();
+							if (nowMs - lastMediaPosSyncRef.current >= 950) {
+								lastMediaPosSyncRef.current = nowMs;
+								updateAndroidMediaPosition(d, t, !v.paused, effectivePlaybackRate);
+							}
 							if (
 								hudVisible ||
 								Boolean(activeSubtitleTrack) ||
@@ -1544,16 +1790,21 @@ export const VideoPlayerModal = ({
 								setCurrentTime(t);
 							}
 						}}
-						onPlay={() => {
+						onPlay={(e) => {
+							const v = e.currentTarget;
+							const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : duration;
 							setIsPlaying(true);
 							setIsBuffering(false);
 							setPlaybackError(null);
+							updateAndroidMediaPosition(d, v.currentTime || 0, true, effectivePlaybackRate);
 						}}
-						onPause={() => {
+						onPause={(e) => {
 							setIsPlaying(false);
-							const v = videoRef.current;
-							if (entry && v && Number.isFinite(v.duration) && v.duration > 0) {
-								flushProgressSave(entry.id, v.currentTime, v.duration, true);
+							const v = e.currentTarget;
+							const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : duration;
+							updateAndroidMediaPosition(d, v.currentTime || 0, false, effectivePlaybackRate);
+							if (entry && d > 0) {
+								flushProgressSave(entry.id, v.currentTime, d, true);
 							}
 						}}
 						onError={() => {
@@ -2123,6 +2374,12 @@ export const VideoPlayerModal = ({
 										onChange={(nextTime) => {
 											if (videoRef.current) videoRef.current.currentTime = nextTime;
 											setCurrentTime(nextTime);
+											updateAndroidMediaPosition(
+												effectiveDuration,
+												nextTime,
+												!(videoRef.current?.paused ?? !isPlaying),
+												effectivePlaybackRate
+											);
 											scheduleHudAutoHide();
 										}}
 									/>

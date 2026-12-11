@@ -1,7 +1,7 @@
 import { DEFAULT_EQUALIZER_CONFIG, EQ_BAND_FREQUENCIES, EQ_BAND_LABELS, EQ_PRESETS } from "../lib/audioDsp";
 import { openNativeSystemEqualizer } from "../lib/mediaNotification";
 import { isNativeAndroidStorageAvailable } from "../lib/nativeStorage";
-import type { AudioEngineSettings, DecoderChoice, EqualizerSource } from "../types";
+import type { AudioEngineSettings, DecoderChoice, EqualizerSource, ScreenOffBehavior } from "../types";
 import { ArrowLeft, Check, RotateCcw, Search, SlidersVertical, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -42,6 +42,23 @@ const DECODER_OPTIONS: Array<{ id: DecoderChoice; label: string; desc: string }>
 		id: "hybrid",
 		label: "Hybrid (Auto)",
 		desc: "Automatically pick System or Universal FFmpeg decoder based on audio file format."
+	}
+];
+const SCREEN_OFF_OPTIONS: Array<{ id: ScreenOffBehavior; label: string; desc: string }> = [
+	{
+		id: "pause-inactive",
+		label: "Pause when idle & screen turns off",
+		desc: "Let the phone screen turn off naturally and pause audio/video if you haven't touched the screen. Quick power-button lock right after pressing Play still keeps music going."
+	},
+	{
+		id: "pause-always",
+		label: "Always pause on screen off",
+		desc: "Immediately pause audio and video whenever the phone screen turns off."
+	},
+	{
+		id: "keep-playing",
+		label: "Keep playing with screen off",
+		desc: "Let the phone screen turn off naturally while continuing background audio playback."
 	}
 ];
 const VioletSwitch = ({ checked, onToggle, label }: { checked: boolean; onToggle: () => void; label: string }) => <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={onToggle} className={`relative inline-flex h-5 w-10 shrink-0 items-center rounded-full transition-colors ${checked ? "bg-violet-500/45" : "bg-zinc-700"}`}>
@@ -167,7 +184,7 @@ export const AudioSettingsModal = ({ open, initialSubView = "main", settings, on
 	const [searchOpen, setSearchOpen] = useState(false);
 	const [searchQuery, setSearchQuery] = useState("");
 	const [activeSubView, setActiveSubView] = useState<AudioSettingsSubView>(initialSubView);
-	const [activePicker, setActivePicker] = useState<"focus" | "decoder" | "eq-source" | null>(null);
+	const [activePicker, setActivePicker] = useState<"focus" | "decoder" | "eq-source" | "screen-off" | null>(null);
 	useEffect(() => {
 		if (open) {
 			setActiveSubView(initialSubView);
@@ -180,14 +197,16 @@ export const AudioSettingsModal = ({ open, initialSubView = "main", settings, on
 	const matches = useMemo(() => (text: string) => !query || text.toLowerCase().includes(query), [query]);
 	if (!open) return null;
 	const decoderLabel = DECODER_OPTIONS.find((d) => d.id === settings.decoder)?.label || "System decoder";
-	const eqSourceLabel = settings.equalizerToUse === "system" ? "System Equalizer" : "Symphony No. 9 Equalizer";
+	const eqSourceLabel = settings.equalizerToUse === "system" ? "System Equalizer" : "Fang of Justice Equalizer";
+	const screenOffBehavior = settings.screenOffBehavior ?? "pause-inactive";
+	const screenOffLabel = SCREEN_OFF_OPTIONS.find((o) => o.id === screenOffBehavior)?.label || "Pause when idle & screen turns off";
 	const speedPitchSummary = `${settings.playbackSpeed.toFixed(2)}× · ${settings.pitchSemitones === 0 ? "Normal pitch" : `${settings.pitchSemitones > 0 ? "+" : ""}${settings.pitchSemitones} st`}`;
 	const handleOpenEqSettings = async () => {
 		if (settings.equalizerToUse === "system") {
 			if (isNativeAndroidStorageAvailable()) {
 				if (await openNativeSystemEqualizer()) return;
 			}
-			onShowToast === null || onShowToast === undefined || onShowToast("System Equalizer panel unavailable — using Symphony No. 9 Equalizer");
+			onShowToast === null || onShowToast === undefined || onShowToast("System Equalizer panel unavailable — using Fang of Justice Equalizer");
 		}
 		setActiveSubView("equalizer");
 	};
@@ -202,7 +221,7 @@ export const AudioSettingsModal = ({ open, initialSubView = "main", settings, on
           <ArrowLeft className="h-5 w-5" />
         </button>
         <h2 className="text-lg font-medium tracking-tight text-white">
-          {activeSubView === "speed-pitch" ? "Play speed and Pitch" : activeSubView === "equalizer" ? "Symphony No. 9 Equalizer" : "Audio"}
+          {activeSubView === "speed-pitch" ? "Play speed and Pitch" : activeSubView === "equalizer" ? "Fang of Justice Equalizer" : "Audio"}
         </h2>
       </div>
       {activeSubView === "main" && <button type="button" onClick={() => {
@@ -257,6 +276,12 @@ export const AudioSettingsModal = ({ open, initialSubView = "main", settings, on
 											...settings,
 											fadeOutMs: nextMs
 										})} />}
+          {matches("natural screen-off sleep inactive idle turn off timeout power") && <button type="button" onClick={() => setActivePicker("screen-off")} className="flex w-full flex-col px-6 py-4 text-left hover:bg-zinc-900/50">
+            <p className="text-[16px] font-normal text-white">Natural Screen-Off & Sleep</p>
+            <p className="mt-0.5 text-sm text-zinc-400">
+              {screenOffLabel}
+            </p>
+          </button>}
         </div>
         {matches("decoder system ffmpeg hybrid") && <div className="pt-4 pb-2">
           <p className="px-6 pb-2 text-sm font-medium text-violet-400">Decoder</p>
@@ -276,9 +301,9 @@ export const AudioSettingsModal = ({ open, initialSubView = "main", settings, on
             </p>
           </button>}
           {matches("equalizer settings") && <button type="button" onClick={() => void handleOpenEqSettings()} className="flex w-full flex-col px-6 py-3.5 text-left hover:bg-zinc-900/50">
-            <p className="text-[16px] font-normal text-white">Symphony No. 9 Equalizer</p>
+            <p className="text-[16px] font-normal text-white">Fang of Justice Equalizer</p>
             <p className="mt-0.5 text-sm text-zinc-400">
-              Settings for Symphony No. 9 equalizer
+              Settings for Fang of Justice equalizer
               {settings.equalizer.enabled ? ` · ${settings.equalizer.preset}` : ""}
             </p>
           </button>}
@@ -551,7 +576,7 @@ export const AudioSettingsModal = ({ open, initialSubView = "main", settings, on
     {activePicker && <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/75 p-4" onClick={() => setActivePicker(null)}>
       <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm space-y-2 rounded-2xl border border-zinc-800 bg-[#141418] p-4 text-zinc-100 shadow-2xl">
         <h3 className="px-1 pb-1 text-base font-semibold text-white">
-          {activePicker === "focus" ? "Audio focus" : activePicker === "decoder" ? "Decoder" : "Equalizer to use"}
+          {activePicker === "focus" ? "Audio focus" : activePicker === "decoder" ? "Decoder" : activePicker === "screen-off" ? "Natural Screen-Off & Sleep" : "Equalizer to use"}
         </h3>
         {activePicker === "focus" && AUDIO_FOCUS_OPTIONS.map((opt) => <button key={opt.level} type="button" onClick={() => {
 									onUpdateSettings({
@@ -593,7 +618,7 @@ export const AudioSettingsModal = ({ open, initialSubView = "main", settings, on
         </button>)}
         {activePicker === "eq-source" && ([{
 								id: "builtin" as EqualizerSource,
-								label: "Symphony No. 9 Equalizer",
+								label: "Fang of Justice Equalizer",
 								desc: "Built-in 10-band equalizer with presets, preamp, bass boost, and virtualizer."
 							}, {
 								id: "system" as EqualizerSource,
@@ -608,6 +633,25 @@ export const AudioSettingsModal = ({ open, initialSubView = "main", settings, on
 								}} className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${settings.equalizerToUse === opt.id ? "border-violet-500/70 bg-violet-500/15" : "border-zinc-800/80 bg-zinc-950 hover:bg-zinc-900"}`}>
           <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${settings.equalizerToUse === opt.id ? "border-violet-400" : "border-zinc-600"}`}>
             {settings.equalizerToUse === opt.id && <span className="h-2 w-2 rounded-full bg-violet-400" />}
+          </span>
+          <div>
+            <p className="text-sm font-medium text-white">
+              {opt.label}
+            </p>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              {opt.desc}
+            </p>
+          </div>
+        </button>)}
+        {activePicker === "screen-off" && SCREEN_OFF_OPTIONS.map((opt) => <button key={opt.id} type="button" onClick={() => {
+									onUpdateSettings({
+										...settings,
+										screenOffBehavior: opt.id
+									});
+									setActivePicker(null);
+								}} className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${screenOffBehavior === opt.id ? "border-violet-500/70 bg-violet-500/15" : "border-zinc-800/80 bg-zinc-950 hover:bg-zinc-900"}`}>
+          <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${screenOffBehavior === opt.id ? "border-violet-400" : "border-zinc-600"}`}>
+            {screenOffBehavior === opt.id && <span className="h-2 w-2 rounded-full bg-violet-400" />}
           </span>
           <div>
             <p className="text-sm font-medium text-white">

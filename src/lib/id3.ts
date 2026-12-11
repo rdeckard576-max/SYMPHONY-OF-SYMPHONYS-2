@@ -1106,7 +1106,7 @@ function buildUpdatedMp3Buffer(
 
 function buildFlacVorbisCommentBlock(
   comments: Map<string, string[]>,
-  vendor = 'Symphony No. 9'
+  vendor = 'Fang of Justice'
 ): Uint8Array {
   const te = new TextEncoder();
   const vendorBytes = te.encode(vendor);
@@ -1176,7 +1176,7 @@ function buildUpdatedFlacBuffer(
   const keptBlocks: Array<{ type: number; data: Uint8Array }> = [];
   let existingPictureBlock: Uint8Array | null = null;
   const existingComments = new Map<string, string[]>();
-  let vendor = 'Symphony No. 9';
+  let vendor = 'Fang of Justice';
 
   while (offset + 4 <= bytes.length) {
     const header = bytes[offset];

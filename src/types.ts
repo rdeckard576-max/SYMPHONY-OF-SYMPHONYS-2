@@ -320,6 +320,8 @@ export interface EqualizerConfig {
   virtualizer: number;
 }
 
+export type ScreenOffBehavior = 'pause-inactive' | 'pause-always' | 'keep-playing';
+
 export interface AudioEngineSettings {
   playbackSpeed: number;
   pitchSemitones: number;
@@ -336,6 +338,7 @@ export interface AudioEngineSettings {
   disallowPlayAtZeroVolume: boolean;
   pauseWhenMuted: boolean;
   resumeWhenUnmuted: boolean;
+  screenOffBehavior?: ScreenOffBehavior;
 }
 
 export interface AmbientAudioConfig {

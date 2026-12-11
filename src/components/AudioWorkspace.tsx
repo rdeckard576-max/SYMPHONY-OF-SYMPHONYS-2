@@ -1552,7 +1552,7 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
 	return <div className={`relative flex h-full flex-col ${wallpaperActive ? "bg-transparent [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]" : "bg-[#0b0b0e]"}`}>
   <div className={`relative z-30 shrink-0 transition-colors duration-500 ${wallpaperActive ? "" : "border-b border-zinc-800/70 bg-[#121216]"}`} style={wallpaperActive ? { background: `linear-gradient(180deg, ${theme.headerBg} 0%, rgba(0, 0, 0, 0.14) 100%)` } : undefined}>
     <div className={`flex items-center justify-between pt-3 pb-2 ${isPcLayout ? "mx-auto w-full max-w-7xl px-6" : "px-4"}`}>
-      <h1 className="truncate font-display text-xl font-bold tracking-tight text-white">Symphony No. 9</h1>
+      <h1 className="truncate font-display text-xl font-bold tracking-tight text-white">Fang of Justice</h1>
       <div className="flex shrink-0 items-center gap-1">
         <button type="button" onClick={() => {
 								handleBackFromSubList();
@@ -1663,7 +1663,7 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
 							}}>
         <FolderOpen className="h-7 w-7" />
       </div>
-      <h2 className="font-display text-xl font-semibold text-white">Symphony No. 9</h2>
+      <h2 className="font-display text-xl font-semibold text-white">Fang of Justice</h2>
       <p className="text-sm leading-relaxed text-zinc-400">Tap Scan to automatically add all songs on your phone in internal folder order, or upload music folders while keeping every file inside its folder.</p>
       <button type="button" onClick={() => void onScanPhoneSongs(() => {
 								var _phoneFolderScanInput;
@@ -2354,7 +2354,7 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
           {recentlyPlayedTracks.length === 0 ? <div className="px-6 py-16 text-center">
             <History className="mx-auto h-10 w-10 text-zinc-600" />
             <p className="mt-3 text-sm font-medium text-zinc-200">No recently played songs yet</p>
-            <p className="mt-1 text-xs text-zinc-400">Play any track in Symphony No. 9 and it will appear here in chronological order.</p>
+            <p className="mt-1 text-xs text-zinc-400">Play any track in Fang of Justice and it will appear here in chronological order.</p>
             <button type="button" onClick={() => setSubTab("songs")} className="mt-4 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800">Browse All Songs</button>
           </div> : <div className="divide-y divide-white/5">
             {recentlyPlayedTracks.map(({ entry }) => renderSongRow(entry, recentlyPlayedIds, true))}
@@ -3481,7 +3481,7 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
 																setShowFullBleedMenu((o) => !o);
 															}} className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white ${playerTouchLocked ? "opacity-40" : ""}`}>
                   <Play className="h-3.5 w-3.5 fill-current" />
-                  <span>Symphony No. 9</span>
+                  <span>Fang of Justice</span>
                 </button>
                 {showFullBleedMenu && !playerTouchLocked && <div className="absolute right-0 bottom-11 z-40 w-48 rounded-2xl border border-zinc-800 bg-[#141418]/95 p-1.5 shadow-2xl backdrop-blur-md">
                   <button type="button" onClick={() => {
@@ -4587,7 +4587,7 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
             <FileCode2 className="h-4 w-4 shrink-0 text-cyan-300" />
             <span>
               <span className="block font-medium text-white">Download Offline HTML</span>
-              <span className="block text-[11px] text-cyan-200/80">Save self-contained symphony-no-9.html to your device</span>
+              <span className="block text-[11px] text-cyan-200/80">Save self-contained fang-of-justice.html to your device</span>
             </span>
           </span>
           <Download className="h-4 w-4 shrink-0 text-cyan-300" />
@@ -4782,7 +4782,7 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
 											setShowSleepTimerModal(false);
 										}} className="min-h-[42px] rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 hover:text-red-300">Cancel Timer</button>
         </div>
-      </div> : <p className="text-xs text-zinc-400">Choose how long to play before Symphony No. 9 automatically pauses.</p>}
+      </div> : <p className="text-xs text-zinc-400">Choose how long to play before Fang of Justice automatically pauses.</p>}
       <div>
         <p className="mb-2 font-mono text-[11px] uppercase tracking-wider text-zinc-500">Quick Presets</p>
         <div className="grid grid-cols-4 gap-2">

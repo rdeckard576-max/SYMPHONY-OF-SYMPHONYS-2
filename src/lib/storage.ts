@@ -861,7 +861,7 @@ export async function exportLibraryBackup(): Promise<string> {
 
   return JSON.stringify({
     version: 1,
-    app: 'Symphony No. 9',
+    app: 'Fang of Justice',
     exportedAt: Date.now(),
     kv,
     localStorage: localStorageData,

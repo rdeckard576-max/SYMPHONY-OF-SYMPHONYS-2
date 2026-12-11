@@ -41,6 +41,7 @@ export const DEFAULT_AUDIO_ENGINE_SETTINGS: AudioEngineSettings = {
   disallowPlayAtZeroVolume: true,
   pauseWhenMuted: true,
   resumeWhenUnmuted: true,
+  screenOffBehavior: 'pause-inactive',
 };
 
 const AUDIO_ENGINE_SETTINGS_KEY = 'symphony_audio_engine_settings_v1';
@@ -123,6 +124,12 @@ export function loadAudioEngineSettings(): AudioEngineSettings {
         typeof parsed.resumeWhenUnmuted === 'boolean'
           ? parsed.resumeWhenUnmuted
           : DEFAULT_AUDIO_ENGINE_SETTINGS.resumeWhenUnmuted,
+      screenOffBehavior:
+        parsed.screenOffBehavior === 'pause-inactive' ||
+        parsed.screenOffBehavior === 'pause-always' ||
+        parsed.screenOffBehavior === 'keep-playing'
+          ? parsed.screenOffBehavior
+          : DEFAULT_AUDIO_ENGINE_SETTINGS.screenOffBehavior,
     };
   } catch {
     return DEFAULT_AUDIO_ENGINE_SETTINGS;

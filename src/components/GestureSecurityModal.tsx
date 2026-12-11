@@ -184,12 +184,12 @@ export const GestureSecurityModal = ({ open, settings, folders, isUnlocked, onCl
           <FileCode2 className="mt-0.5 h-5 w-5 shrink-0 text-cyan-300" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-white">Standalone Single-File HTML</p>
-            <p className="mt-0.5 text-xs text-zinc-400">Save Symphony No. 9 as one portable offline `.html` file (`symphony-no-9.html`) with audio playback, PDF reader, themes, and gesture security built in.</p>
+            <p className="mt-0.5 text-xs text-zinc-400">Save Fang of Justice as one portable offline `.html` file (`fang-of-justice.html`) with audio playback, PDF reader, themes, and gesture security built in.</p>
           </div>
         </div>
         <button type="button" onClick={onExportStandaloneHtml} className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 text-xs font-bold text-zinc-950 hover:bg-cyan-300 transition-colors">
           <Download className="h-4 w-4" />
-          <span>Download symphony-no-9.html</span>
+          <span>Download fang-of-justice.html</span>
         </button>
       </div>
     </div>

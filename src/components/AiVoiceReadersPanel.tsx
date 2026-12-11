@@ -206,7 +206,7 @@ export const AiVoiceReadersPanel = ({ readers, activeReaderId, ttsServerUrl, onS
 	const handleExportVoicePack = () => {
 		const customList = readers.filter((r) => !r.isBuiltIn);
 		const payload = {
-			app: "Symphony No. 9",
+			app: "Fang of Justice",
 			version: 1,
 			exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
 			readers: customList.length > 0 ? customList : OFFLINE_STARTER_VOICE_PACK

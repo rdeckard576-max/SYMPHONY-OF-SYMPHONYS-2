@@ -57,6 +57,60 @@ function getNativeMediaPlugin(): MediaNotificationPlugin | null {
 
 const cachedArtworkDataUrl = new WeakMap<Blob, string>();
 let fallbackArtworkDataUrlCache: string | null = null;
+let activeMediaSessionOwner: 'audio' | 'video' = 'audio';
+const ownerChangeListeners = new Set<(owner: 'audio' | 'video') => void>();
+
+export function getActiveMediaSessionOwner(): 'audio' | 'video' {
+  return activeMediaSessionOwner;
+}
+
+export function setActiveMediaSessionOwner(owner: 'audio' | 'video'): void {
+  if (activeMediaSessionOwner === owner) return;
+  activeMediaSessionOwner = owner;
+  for (const listener of ownerChangeListeners) {
+    try {
+      listener(owner);
+    } catch {
+      // Ignore listener error
+    }
+  }
+}
+
+export function subscribeMediaSessionOwner(
+  listener: (owner: 'audio' | 'video') => void
+): () => void {
+  ownerChangeListeners.add(listener);
+  return () => {
+    ownerChangeListeners.delete(listener);
+  };
+}
+
+export function captureVideoThumbnailDataUrl(videoEl: HTMLVideoElement | null): string | null {
+  if (!videoEl || videoEl.readyState < 2 || videoEl.videoWidth <= 0 || videoEl.videoHeight <= 0) {
+    return null;
+  }
+  try {
+    const size = 360;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const vw = videoEl.videoWidth;
+    const vh = videoEl.videoHeight;
+    const scale = Math.max(size / vw, size / vh);
+    const drawW = vw * scale;
+    const drawH = vh * scale;
+    const dx = (size - drawW) / 2;
+    const dy = (size - drawH) / 2;
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(videoEl, dx, dy, drawW, drawH);
+    return canvas.toDataURL('image/jpeg', 0.86);
+  } catch {
+    return null;
+  }
+}
 
 export function getFallbackLockScreenArtworkDataUrl(): string | null {
   if (fallbackArtworkDataUrlCache) return fallbackArtworkDataUrlCache;
@@ -157,6 +211,7 @@ export async function syncAndroidMediaNotification(params: {
   positionSec: number;
   playbackRate?: number;
   artworkDataUrl?: string | null;
+  isVideo?: boolean;
 }): Promise<void> {
   const {
     title,
@@ -168,6 +223,7 @@ export async function syncAndroidMediaNotification(params: {
     positionSec,
     playbackRate = 1,
     artworkDataUrl,
+    isVideo = false,
   } = params;
   const resolvedArtist = artist && artist.trim() ? artist : '<unknown>';
   const resolvedArtwork = artworkDataUrl || getFallbackLockScreenArtworkDataUrl();
@@ -188,7 +244,7 @@ export async function syncAndroidMediaNotification(params: {
     navigator.mediaSession.metadata = new MediaMetadata({
       title,
       artist: resolvedArtist,
-      album: album || 'Symphony No. 9',
+      album: album || 'Fang of Justice',
       artwork: artworkList,
     });
     navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
@@ -215,7 +271,7 @@ export async function syncAndroidMediaNotification(params: {
       await nativePlugin.updateMedia({
         title,
         artist: resolvedArtist,
-        album: album || 'Symphony No. 9',
+        album: album || 'Fang of Justice',
         isPlaying,
         isFavorite,
         durationMs: Math.max(0, Math.round((Number.isFinite(durationSec) ? durationSec : 0) * 1e3)),
@@ -223,7 +279,7 @@ export async function syncAndroidMediaNotification(params: {
         playbackRate: playbackRate > 0 ? playbackRate : 1,
         artworkBase64: artworkDataUrl || undefined,
         preferHardwareDecoder: true,
-        isVideo: false,
+        isVideo: Boolean(isVideo),
       });
     } catch {
       // Ignore native notification bridge error
@@ -487,6 +543,40 @@ export function subscribeNativeMediaActions(handlers: {
           handlers.onFocusDuck?.(false);
           break;
       }
+    });
+    Promise.resolve(maybePromise)
+      .then((h) => {
+        if (!active) h?.remove?.();
+        else handle = h || null;
+      })
+      .catch(() => {});
+  } catch {
+    // Ignore
+  }
+  return () => {
+    active = false;
+    try {
+      handle?.remove?.();
+    } catch {
+      // Ignore
+    }
+  };
+}
+
+export function subscribeNativeScreenState(
+  onScreenState: (evt: { screenOn: boolean; idleMs: number }) => void
+): () => void {
+  const nativePlugin = getNativeMediaPlugin();
+  if (!nativePlugin?.addListener) return () => {};
+  let handle: { remove: () => void } | null = null;
+  let active = true;
+  try {
+    const maybePromise = nativePlugin.addListener('screenState', (evt) => {
+      if (!active) return;
+      const screenOn = evt.screenOn !== false;
+      const rawIdle = evt.idleMs;
+      const idleMs = typeof rawIdle === 'number' && Number.isFinite(rawIdle) ? rawIdle : 0;
+      onScreenState({ screenOn, idleMs });
     });
     Promise.resolve(maybePromise)
       .then((h) => {

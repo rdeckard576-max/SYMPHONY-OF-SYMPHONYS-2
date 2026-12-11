@@ -9,7 +9,7 @@ export const PWAInstallButton = ({ variant = "row" }) => {
 	if (isInstallable) {
 		if (variant === "compact") return <button type="button" onClick={() => void install()} className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-3 text-xs font-semibold text-zinc-950 hover:bg-amber-300 transition-colors">
   <Download className="h-4 w-4" />
-  <span>Install Symphony No. 9</span>
+  <span>Install Fang of Justice</span>
 </button>;
 		return <button type="button" onClick={() => void install()} className="flex min-h-[46px] w-full items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 text-left text-sm text-amber-200 hover:bg-amber-500/25 transition-colors">
   <span className="flex items-center gap-3">
@@ -29,7 +29,7 @@ export const PWAInstallButton = ({ variant = "row" }) => {
   </button>
   {showIOSGuide && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4" onClick={() => setShowIOSGuide(false)}>
     <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-[#141418] p-5 text-zinc-100 shadow-2xl">
-      <h3 className="font-display text-base font-semibold text-white">Install Symphony No. 9</h3>
+      <h3 className="font-display text-base font-semibold text-white">Install Fang of Justice</h3>
       <p className="mt-2 text-xs leading-relaxed text-zinc-300">
         {"1. Tap the "}
         <strong>Share</strong>

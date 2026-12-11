@@ -231,7 +231,7 @@ export const PermissionsSheet = ({ open, onClose, permissions, hasLiveFolder, li
             <FileCode2 className="h-5 w-5 shrink-0 text-cyan-300" />
             <div className="min-w-0">
               <p className="text-sm font-semibold text-zinc-100">Download Standalone HTML</p>
-              <p className="truncate text-xs text-zinc-400">Save self-contained symphony-no-9.html offline app</p>
+              <p className="truncate text-xs text-zinc-400">Save self-contained fang-of-justice.html offline app</p>
             </div>
           </div>
           <Download className="h-4 w-4 shrink-0 text-cyan-300" />

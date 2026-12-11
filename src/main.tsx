@@ -58,7 +58,7 @@ class AppErrorBoundary extends Component<
           }}
         >
           <h1 style={{ fontSize: '18px', fontWeight: 700, margin: 0 }}>
-            Symphony No. 9 failed to render
+            Fang of Justice failed to render
           </h1>
           <p
             style={{

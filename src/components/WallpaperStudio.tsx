@@ -685,7 +685,7 @@ export const WallpaperStudio = ({
 
 					{playlists.length === 0 ? (
 						<div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 text-xs text-zinc-400">
-							Create a playlist in Symphony No. 9 first, then come back here to pair it with a wallpaper folder.
+							Create a playlist in Fang of Justice first, then come back here to pair it with a wallpaper folder.
 						</div>
 					) : (
 						<div className="space-y-3 rounded-xl border border-zinc-800/80 bg-zinc-950/70 p-4">
@@ -928,7 +928,7 @@ export const WallpaperStudio = ({
 							{(
 								[
 									{ id: "global", label: "Everywhere" },
-									{ id: "audio", label: "Symphony No. 9" },
+									{ id: "audio", label: "Fang of Justice" },
 									{ id: "pdf", label: "PDF Hub" },
 									{ id: "off", label: "Off" },
 								] as const

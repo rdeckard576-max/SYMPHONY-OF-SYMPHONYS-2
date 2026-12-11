@@ -16,7 +16,7 @@ import { loadAudioEngineSettings, resumeAudioDspIfAttached, saveAudioEngineSetti
 import { categorizeFile, createSubfolderInHandle, deleteEntryFromHandle, fallbackRecordsToEntries, fileListToEntriesAsync, findFolderCoverEntry, formatDuration, getExtension, materializeFileBlob, observeDirectoryHandle, probeAudioDuration, queryDirectoryPermissionState, renameEntryInHandle, resolveEntryFile, scanDirectoryHandle, verifyDirectoryPermission, writeBytesToFileHandle, writeUploadedFilesToDirectory } from "./lib/fileSystem";
 import { DEFAULT_GESTURE_LOCK_SETTINGS, hashGesturePattern, isEntryInLockedFolder, normalizeFolderPath } from "./lib/gestureSecurity";
 import { buildUpdatedAudioFileBuffer, parseAudioFileTags, prepareCoverBytesForEmbedding } from "./lib/id3";
-import { blobToLockScreenDataUrl, clearAndroidMediaNotification, configureNativeMediaController, getCachedLockScreenArtworkDataUrl, getNativeSystemVolume, setNativeAudioFocusConfig, setNativeFloatingOverlay, subscribeNativeMediaActions, subscribeNativeSystemVolume, syncAndroidMediaNotification, updateAndroidMediaPosition } from "./lib/mediaNotification";
+import { blobToLockScreenDataUrl, clearAndroidMediaNotification, configureNativeMediaController, getActiveMediaSessionOwner, getCachedLockScreenArtworkDataUrl, getNativeSystemVolume, setNativeAudioFocusConfig, setNativeFloatingOverlay, subscribeMediaSessionOwner, subscribeNativeMediaActions, subscribeNativeScreenState, subscribeNativeSystemVolume, syncAndroidMediaNotification, updateAndroidMediaPosition } from "./lib/mediaNotification";
 import { checkNativeStoragePermissions, createNativeFolder, dataUrlToBlob, deleteNativeFile, getNativeAudioMetadata, getNativeVideoMetadata, isNativeAndroidStorageAvailable, renameNativeFile, requestNativeOverlayPermission, requestNativeStorageAccess, requestVideoHardwareAcceleration, saveNativeDownloadFile, scanNativeInternalStorage, writeNativeAudioFilePreservingDate } from "./lib/nativeStorage";
 import { DEFAULT_PDF_THEME, PDF_THEME_PRESETS, generatePdfThumbnail } from "./lib/pdfEngine";
 import { compareFolderPaths, compareNatural } from "./lib/sorting";
@@ -499,7 +499,7 @@ export default function App() {
 		requestSecurityUnlock
 	]);
 	const handleExportStandaloneHtml = useCallback(async () => {
-		for (const endpoint of ["/api/download-html", "/symphony-no-9.html"]) try {
+		for (const endpoint of ["/api/download-html", "/fang-of-justice.html"]) try {
 			const res = await fetch(endpoint);
 			if (res.ok) {
 				const htmlText = await res.text();
@@ -508,13 +508,13 @@ export default function App() {
 					const url = URL.createObjectURL(blob);
 					const a = document.createElement("a");
 					a.href = url;
-					a.download = "symphony-no-9.html";
+					a.download = "fang-of-justice.html";
 					a.style.display = "none";
 					document.body.appendChild(a);
 					a.click();
 					a.remove();
 					setTimeout(() => URL.revokeObjectURL(url), 1e4);
-					showToast("Downloading symphony-no-9.html");
+					showToast("Downloading fang-of-justice.html");
 					return;
 				}
 			}
@@ -1901,7 +1901,7 @@ export default function App() {
 			if (!(await checkNativeStoragePermissions()).overlayGranted) {
 				pendingOverlayRequestRef.current = true;
 				await requestNativeOverlayPermission();
-				showToast("Enable \"Display over other apps\" for Symphony No. 9 in Settings");
+				showToast("Enable \"Display over other apps\" for Fang of Justice in Settings");
 				return;
 			}
 		}
@@ -1947,7 +1947,7 @@ export default function App() {
 	const handleExportLibraryBackup = async () => {
 		try {
 			const json = await exportLibraryBackup();
-			const fileName = `symphony-no-9-backup-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.json`;
+			const fileName = `fang-of-justice-backup-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.json`;
 			if (isNativeAndroidStorageAvailable()) {
 				const res = await saveNativeDownloadFile(fileName, json, "application/json");
 				if (res.saved) {
@@ -2815,13 +2815,15 @@ export default function App() {
 			setCurrentTime(0);
 			clearAndroidMediaNotification();
 		};
-		if ("mediaSession" in navigator) {
+		const registerAudioNavigatorHandlers = () => {
+			if (!("mediaSession" in navigator)) return;
 			const safeSetHandler = (action: MediaSessionAction, handler: MediaSessionActionHandler) => {
 				try {
 					navigator.mediaSession.setActionHandler(action, handler);
 				} catch {}
 			};
 			safeSetHandler("play", () => {
+				if (getActiveMediaSessionOwner() === "video") return;
 				const audio = audioRef.current;
 				if (currentTrackIdRef.current && (!audio || !audio.getAttribute("src"))) {
 					playTrackByIdRef.current(currentTrackIdRef.current);
@@ -2829,24 +2831,50 @@ export default function App() {
 				}
 				playAudioWithFade();
 			});
-			safeSetHandler("pause", () => pauseAudioWithFade());
-			safeSetHandler("previoustrack", handlePrevTrack);
-			safeSetHandler("nexttrack", () => handleNextTrack());
-			safeSetHandler("stop", onStop);
+			safeSetHandler("pause", () => {
+				if (getActiveMediaSessionOwner() === "video") return;
+				pauseAudioWithFade();
+			});
+			safeSetHandler("previoustrack", () => {
+				if (getActiveMediaSessionOwner() === "video") return;
+				handlePrevTrack();
+			});
+			safeSetHandler("nexttrack", () => {
+				if (getActiveMediaSessionOwner() === "video") return;
+				handleNextTrack();
+			});
+			safeSetHandler("stop", () => {
+				if (getActiveMediaSessionOwner() === "video") return;
+				onStop();
+			});
 			safeSetHandler("seekbackward", (details) => {
+				if (getActiveMediaSessionOwner() === "video") return;
 				const offset = details.seekOffset || 10;
 				onSeekTo((audioRef.current?.currentTime || 0) - offset);
 			});
 			safeSetHandler("seekforward", (details) => {
+				if (getActiveMediaSessionOwner() === "video") return;
 				const offset = details.seekOffset || 10;
 				onSeekTo((audioRef.current?.currentTime || 0) + offset);
 			});
 			safeSetHandler("seekto", (details) => {
+				if (getActiveMediaSessionOwner() === "video") return;
 				if (typeof details.seekTime === "number") onSeekTo(details.seekTime);
 			});
-		}
+		};
+		registerAudioNavigatorHandlers();
+		const unsubscribeOwner = subscribeMediaSessionOwner((owner) => {
+			if (owner === "video") {
+				if (audioRef.current && !audioRef.current.paused) {
+					pauseAudioWithFade({ immediate: true });
+				}
+			} else {
+				registerAudioNavigatorHandlers();
+			}
+		});
 		const unsubscribeNative = subscribeNativeMediaActions({
 			onPlay: () => {
+				if (getActiveMediaSessionOwner() === "video") return;
 				const audio = audioRef.current;
 				if (currentTrackIdRef.current && (!audio || !audio.getAttribute("src"))) {
 					playTrackByIdRef.current(currentTrackIdRef.current);
@@ -2854,33 +2882,66 @@ export default function App() {
 				}
 				playAudioWithFade();
 			},
-			onPause: () => pauseAudioWithFade(),
-			onPrev: handlePrevTrack,
-			onNext: () => handleNextTrack(),
+			onPause: () => {
+				if (getActiveMediaSessionOwner() === "video") return;
+				pauseAudioWithFade();
+			},
+			onPrev: () => {
+				if (getActiveMediaSessionOwner() === "video") return;
+				handlePrevTrack();
+			},
+			onNext: () => {
+				if (getActiveMediaSessionOwner() === "video") return;
+				handleNextTrack();
+			},
 			onFavorite: () => {
+				if (getActiveMediaSessionOwner() === "video") return;
 				if (currentTrackIdRef.current) handleToggleFavorite(currentTrackIdRef.current);
 			},
-			onSeekTo,
-			onStop,
+			onSeekTo: (sec) => {
+				if (getActiveMediaSessionOwner() === "video") return;
+				onSeekTo(sec);
+			},
+			onStop: () => {
+				if (getActiveMediaSessionOwner() === "video") return;
+				onStop();
+			},
 			onFocusPause: () => {
+				if (getActiveMediaSessionOwner() === "video") return;
 				if (audioRef.current && !audioRef.current.paused) {
 					pausedByFocusRef.current = true;
 					pauseAudioWithFade({ immediate: true });
 				}
 			},
 			onFocusRegain: () => {
+				if (getActiveMediaSessionOwner() === "video") return;
 				if (pausedByFocusRef.current && audioSettingsRef.current.audioFocusLevel >= 4 && audioRef.current?.paused && currentTrackIdRef.current) {
 					pausedByFocusRef.current = false;
 					playAudioWithFade();
 				}
 			},
 			onFocusDuck: (ducked) => {
+				if (getActiveMediaSessionOwner() === "video") return;
 				focusDuckRef.current = ducked;
 				if (audioRef.current && !fadingOutRef.current) audioRef.current.volume = getTargetPlaybackVolume();
 			}
 		});
+		const unsubscribeScreenState = subscribeNativeScreenState(({ screenOn, idleMs }) => {
+			if (screenOn || getActiveMediaSessionOwner() === "video") return;
+			const behavior = audioSettingsRef.current.screenOffBehavior ?? "pause-inactive";
+			const shouldPause = behavior === "pause-always" || (behavior === "pause-inactive" && idleMs >= 14e3);
+			if (!shouldPause) return;
+			if (audioRef.current && !audioRef.current.paused) {
+				pauseAudioWithFade({ immediate: true });
+			}
+			if (ambientAudioRef.current && !ambientAudioRef.current.paused) {
+				ambientAudioRef.current.pause();
+			}
+		});
 		return () => {
+			unsubscribeOwner();
 			unsubscribeNative();
+			unsubscribeScreenState();
 		};
 	}, [
 		handlePrevTrack,
@@ -2895,7 +2956,7 @@ export default function App() {
 	]);
 	const activeCoverBlob = currentTrackId ? trackRecords[currentTrackId]?.coverBlob : undefined;
 	const activeTrackIsFavorite = currentTrackId ? Boolean(trackRecords[currentTrackId]?.isFavorite) : false;
-	const activeTrackTitle = currentTrackId ? trackRecords[currentTrackId]?.title || audioEntries.find((e) => e.id === currentTrackId)?.name.replace(/\.[^.]+$/, "") || "Symphony No. 9" : "";
+	const activeTrackTitle = currentTrackId ? trackRecords[currentTrackId]?.title || audioEntries.find((e) => e.id === currentTrackId)?.name.replace(/\.[^.]+$/, "") || "Fang of Justice" : "";
 	const activeTrackArtist = currentTrackId ? trackRecords[currentTrackId]?.artist || "<unknown>" : "";
 	const activeTrackAlbum = currentTrackId ? trackRecords[currentTrackId]?.album || "" : "";
 	const activeRecordDuration = currentTrackId ? trackRecords[currentTrackId]?.duration || 0 : 0;
@@ -4008,7 +4069,7 @@ export default function App() {
 				} : undefined}>
     <div className="space-y-6">
       <div className="px-2 pt-1">
-        <span className="font-display text-xl font-bold tracking-tight text-white">Symphony No. 9</span>
+        <span className="font-display text-xl font-bold tracking-tight text-white">Fang of Justice</span>
       </div>
       <nav className="space-y-1">
         {navItems.map((item) => {
