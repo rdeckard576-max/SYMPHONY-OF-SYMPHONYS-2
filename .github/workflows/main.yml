@@ -28,6 +28,9 @@ jobs:
       - name: Accept Android SDK licenses
         run: |
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          mkdir -p "$SDK_DIR/licenses"
           SDK_MANAGER="$(command -v sdkmanager || find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
           if [ -n "$SDK_MANAGER" ]; then
             yes | "$SDK_MANAGER" --licenses >/dev/null 2>&1 || true
@@ -61,5 +64,46 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Symphony-No-9-APK
+          name: Fang-of-Justice-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install dependencies
+        run: |
+          npm install --legacy-peer-deps
+          npm install --no-save --legacy-peer-deps electron electron-builder
+
+      - name: Ensure public icons directory exists
+        shell: bash
+        run: |
+          mkdir -p public
+          for f in favicon.png icon.svg apple-touch-icon.png pwa-192x192.png pwa-512x512.png pwa-maskable-512x512.png; do
+            if [ -f "$f" ] && [ ! -f "public/$f" ]; then
+              cp "$f" "public/$f"
+            fi
+          done
+
+      - name: Build Windows EXE (Installer + Portable)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run build:win
+
+      - name: Upload Windows PC Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fang-of-Justice-Windows-PC
+          path: |
+            release-win/Fang-of-Justice-Setup.exe
+            release-win/Fang-of-Justice-Portable.exe
+
