@@ -23,9 +23,9 @@ android {
         applicationId "com.symphonynine.player"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        def computedVersionCode = (int) Math.max(2L, (System.currentTimeMillis() / 60000L))
+        int minsVersion = (int) (System.currentTimeMillis().intdiv(60000L))
         def buildRun = System.getenv("GITHUB_RUN_NUMBER")
-        versionCode computedVersionCode
+        versionCode (minsVersion > 2 ? minsVersion : 2)
         versionName buildRun ? "1.0.${buildRun}" : "1.0.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
