@@ -13,12 +13,12 @@ import { PdfLinksPanel } from "./PdfLinksPanel";
 import { SortControl } from "./SortControl";
 import { SteadyScrubber } from "./SteadyScrubber";
 import { VideoPlayerModal } from "./VideoPlayerModal";
-import { AlignCenter, ArrowDown, ArrowLeft, ArrowUp, Ban, BookOpen, Bookmark, BookmarkCheck, BookmarkPlus, Check, ChevronDown, ChevronRight, Clock, Disc3, Download, Ellipsis, EllipsisVertical, EyeOff, FastForward, FileCode2, FileText, Film, Flame, Folder, FolderOpen, Heart, History, Link2, ListChecks, ListMusic, ListPlus, Lock, LockOpen, Maximize2, Minimize2, Monitor, Music, Pause, PenLine, Play, Plus, RefreshCw, Repeat, Rewind, RotateCcw, RotateCw, Search, Settings, ShieldCheck, Shuffle, SkipBack, SkipForward, SlidersHorizontal, Smartphone, Sparkles, Tag, Timer, Trash2, Upload, User, Volume2, Wallpaper, X } from "lucide-react";
+import { AlignCenter, ArchiveRestore, ArrowDown, ArrowLeft, ArrowUp, Ban, BookOpen, Bookmark, BookmarkCheck, BookmarkPlus, Check, ChevronDown, ChevronRight, Clock, Disc3, Download, Ellipsis, EllipsisVertical, Eye, EyeOff, FastForward, FileCode2, FileText, Film, Flame, Folder, FolderOpen, Heart, History, Link2, ListChecks, ListMusic, ListPlus, Lock, LockOpen, Maximize2, Minimize2, Monitor, Music, Pause, PenLine, Pin, Play, Plus, RefreshCw, Repeat, Rewind, RotateCcw, RotateCw, Search, Settings, ShieldCheck, Shuffle, SkipBack, SkipForward, SlidersHorizontal, Smartphone, Sparkles, Tag, Timer, Trash2, Upload, User, Volume2, Wallpaper, X } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { PointerEvent as ReactPointerEvent, ReactNode, TouchEvent as ReactTouchEvent } from "react";
 import type { DeviceDimension, DeviceLayoutMode } from "../hooks/useDeviceDimension";
-import type { AmbientAudioConfig, ArtworkPalette, AudioEngineSettings, FileEntry, Playlist, SavedLink, SmartPlaylistRule, SortState, TrackMetadata, WallpaperConfig, WallpaperFolder, WallpaperPalette, WorkspaceTab } from "../types";
+import type { AmbientAudioConfig, ArtworkPalette, AudioEngineSettings, FileEntry, FolderPreferences, Playlist, SavedLink, SmartPlaylistRule, SortState, TrackMetadata, WallpaperConfig, WallpaperFolder, WallpaperPalette, WorkspaceTab } from "../types";
 import type { AudioSettingsSubView } from "./AudioSettingsModal";
 
 type AudioSubTab = "videos" | "songs" | "audiobooks" | "recent" | "library" | "folders" | "artists" | "albums" | "queue" | "search";
@@ -40,6 +40,8 @@ interface FolderSubfolderItem {
 	name: string;
 	songs: FileEntry[];
 	durationSec: number;
+	isPinned: boolean;
+	isExcluded: boolean;
 }
 
 const PAGER_TABS: AudioSubTab[] = [
@@ -151,19 +153,19 @@ const SongRow = memo(({ entry, meta, listIds, isActive, isRowPlaying, pickMode, 
   </button>
   <div className="shrink-0 text-right">
     {playedAgo ? <>
-      <p className="font-mono text-[11px] font-medium" style={{ color: accentLight }}>
+      <p className="font-mono text-[11px] font-medium tabular-nums" style={{ color: accentLight }}>
         {playedAgo}
       </p>
-      <p className="font-mono text-[10px] text-zinc-400">
+      <p className="font-mono text-[10px] text-zinc-400 tabular-nums">
         {meta.playCount > 0 ? `${meta.playCount}×` : ""}
         {meta.playCount > 0 && meta.duration > 0 ? " · " : ""}
         {meta.duration > 0 ? formatDuration(meta.duration) : ""}
       </p>
     </> : secondaryCue ? <>
-      <p className="font-mono text-[11px] font-medium" style={{ color: accentLight }}>
+      <p className="font-mono text-[11px] font-medium tabular-nums" style={{ color: accentLight }}>
         {secondaryCue}
       </p>
-      <p className="font-mono text-[10px] text-zinc-400">
+      <p className="font-mono text-[10px] text-zinc-400 tabular-nums">
         {meta.duration > 0 ? formatDuration(meta.duration) : entry.extension.toUpperCase()}
       </p>
     </> : <>
@@ -272,9 +274,13 @@ export interface AudioWorkspaceProps {
 	onChangeDeviceLayoutMode?: (mode: DeviceLayoutMode) => void;
 	audioSettings?: AudioEngineSettings;
 	onUpdateAudioSettings?: (next: AudioEngineSettings) => void;
+	folderPrefs?: FolderPreferences;
+	onTogglePinFolder?: (folderPath: string) => void;
+	onToggleExcludeFolder?: (folderPath: string) => void;
+	onOpenBackupRestore?: (tab?: "backup" | "restore") => void;
 	onShowToast?: (msg: string) => void;
 }
-export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, subtitleEntries = [], lyricEntries = [], pdfEntries, savedLinks, folders: _folders, trackMetaMap, playlists, activePlaylistId = null, wallpaperFolders = [], onRotateWallpaperNow, queueIds, currentTrackId, isPlaying, currentTime, duration, shuffle, repeatMode, volume, hasLiveFolder, wallpaperActive, wallpaperPalette = null, onOpenPermissions, onScanPhoneSongs, onScanFallbackDirectory, scanningPhone = false, libraryHydrating = false, onOpenWorkspace, onSaveLink, onDeleteLink, onOpenPdf, onPauseAudio, onPlayTrack, audiobookSpeed, onChangeAudiobookSpeed, onResetAudiobookProgress, onAddAudiobookBookmark, onDeleteAudiobookBookmark, onUploadAudioFiles, onSetTracksAudiobook, wallpaperConfig, onUpdateWallpaperConfig, onSetSongAsBackground, ambientAudioConfig, isAmbientPlaying = false, onUpdateAmbientAudioConfig, onSetSongAsAmbience, onTogglePlayPause, onPrevTrack, onNextTrack, onSeek, onToggleShuffle, onCycleRepeat, onChangeVolume, onToggleFavorite, onAddToQueue, onAddTracksToQueue, onRemoveFromQueue, onMoveQueueItem, onClearQueue, onOpenArtworkEditor, onSaveTrackLyrics, autoAudiobookMinMinutes = 40, onChangeAutoAudiobookMin, onSweepLongTracksToAudiobooks, onCreatePlaylist, onCreatePlaylistWithTracks, onAddTrackToPlaylist, onAddTracksToPlaylist, onRemoveTrackFromPlaylist, onDeletePlaylist, onSaveSmartPlaylists, sleepTimerRemainingSec, onStartSleepTimer, onExtendSleepTimer, onCancelSleepTimer, onClearRecentlyPlayed, onDeleteFile, onDeleteFiles, onRescanOriginalMetadata, gestureLockEnabled, onOpenGestureSecurity, onExportStandaloneHtml, deviceDimension = "android", deviceLayoutMode = "auto", onChangeDeviceLayoutMode, audioSettings = DEFAULT_AUDIO_ENGINE_SETTINGS, onUpdateAudioSettings, onShowToast }: AudioWorkspaceProps) => {
+export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, subtitleEntries = [], lyricEntries = [], pdfEntries, savedLinks, folders: _folders, trackMetaMap, playlists, activePlaylistId = null, wallpaperFolders = [], onRotateWallpaperNow, queueIds, currentTrackId, isPlaying, currentTime, duration, shuffle, repeatMode, volume, hasLiveFolder, wallpaperActive, wallpaperPalette = null, onOpenPermissions, onScanPhoneSongs, onScanFallbackDirectory, scanningPhone = false, libraryHydrating = false, onOpenWorkspace, onSaveLink, onDeleteLink, onOpenPdf, onPauseAudio, onPlayTrack, audiobookSpeed, onChangeAudiobookSpeed, onResetAudiobookProgress, onAddAudiobookBookmark, onDeleteAudiobookBookmark, onUploadAudioFiles, onSetTracksAudiobook, wallpaperConfig, onUpdateWallpaperConfig, onSetSongAsBackground, ambientAudioConfig, isAmbientPlaying = false, onUpdateAmbientAudioConfig, onSetSongAsAmbience, onTogglePlayPause, onPrevTrack, onNextTrack, onSeek, onToggleShuffle, onCycleRepeat, onChangeVolume, onToggleFavorite, onAddToQueue, onAddTracksToQueue, onRemoveFromQueue, onMoveQueueItem, onClearQueue, onOpenArtworkEditor, onSaveTrackLyrics, autoAudiobookMinMinutes = 40, onChangeAutoAudiobookMin, onSweepLongTracksToAudiobooks, onCreatePlaylist, onCreatePlaylistWithTracks, onAddTrackToPlaylist, onAddTracksToPlaylist, onRemoveTrackFromPlaylist, onDeletePlaylist, onSaveSmartPlaylists, sleepTimerRemainingSec, onStartSleepTimer, onExtendSleepTimer, onCancelSleepTimer, onClearRecentlyPlayed, onDeleteFile, onDeleteFiles, onRescanOriginalMetadata, gestureLockEnabled, onOpenGestureSecurity, onExportStandaloneHtml, deviceDimension = "android", deviceLayoutMode = "auto", onChangeDeviceLayoutMode, audioSettings = DEFAULT_AUDIO_ENGINE_SETTINGS, onUpdateAudioSettings, folderPrefs, onTogglePinFolder, onToggleExcludeFolder, onOpenBackupRestore, onShowToast }: AudioWorkspaceProps) => {
 	var _currentMeta$lyrics, _currentMeta$lyrics2, _currentMeta$bookmark, _currentMeta$bookmark2, _getMeta$lyrics, _playlists$find3;
 	const isPcLayout = deviceDimension === "pc";
 	const [subTab, setSubTab] = useState<AudioSubTab>("songs");
@@ -512,10 +518,23 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
 			isAudiobook: false
 		};
 	};
-	const songEntries = useMemo(() => audioEntries.filter((e) => {
+	const normalizeAudioFolderPath = useCallback((raw: string) => {
+		const cleaned = (raw || "").replace(/^\/+|\/+$/g, "");
+		if (!cleaned || cleaned === "Internal Storage") return "";
+		if (cleaned.startsWith("Internal Storage/")) return cleaned.slice(17);
+		return cleaned;
+	}, []);
+	const pinnedFolderSet = useMemo(() => new Set((folderPrefs?.pinnedFolders || []).map((p) => normalizeAudioFolderPath(p)).filter(Boolean)), [folderPrefs?.pinnedFolders, normalizeAudioFolderPath]);
+	const excludedFolderList = useMemo(() => (folderPrefs?.excludedFolders || []).map((p) => normalizeAudioFolderPath(p)).filter(Boolean), [folderPrefs?.excludedFolders, normalizeAudioFolderPath]);
+	const isFolderExcluded = useCallback((normPath: string) => {
+		if (!normPath || excludedFolderList.length === 0) return false;
+		return excludedFolderList.some((ex) => normPath === ex || normPath.startsWith(`${ex}/`));
+	}, [excludedFolderList]);
+	const allNonAudiobookEntries = useMemo(() => audioEntries.filter((e) => {
 		var _trackMetaMap$e$id;
 		return !((_trackMetaMap$e$id = trackMetaMap[e.id]) === null || _trackMetaMap$e$id === undefined ? undefined : _trackMetaMap$e$id.isAudiobook);
 	}), [audioEntries, trackMetaMap]);
+	const songEntries = useMemo(() => allNonAudiobookEntries.filter((e) => !isFolderExcluded(normalizeAudioFolderPath(e.folderPath))), [allNonAudiobookEntries, isFolderExcluded, normalizeAudioFolderPath]);
 	const songEntryMap = useMemo(() => {
 		const m: Record<string, FileEntry> = {};
 		for (const e of songEntries) m[e.id] = e;
@@ -678,12 +697,6 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
 		}
 		return pl.trackIds.map((id) => entryMap[id]).filter((e): e is FileEntry => Boolean(e));
 	};
-	const normalizeAudioFolderPath = useCallback((raw: string) => {
-		const cleaned = (raw || "").replace(/^\/+|\/+$/g, "");
-		if (!cleaned || cleaned === "Internal Storage") return "";
-		if (cleaned.startsWith("Internal Storage/")) return cleaned.slice(17);
-		return cleaned;
-	}, []);
 	const folderViewState = useMemo<{
 		breadcrumbParts: string[];
 		currentTitle: string;
@@ -704,7 +717,7 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
 		const scopeSongs: FileEntry[] = [];
 		const subMap = /* @__PURE__ */ new Map<string, FileEntry[]>();
 		const directSongsAll: FileEntry[] = [];
-		for (const e of songEntries) {
+		for (const e of allNonAudiobookEntries) {
 			const norm = normalizeAudioFolderPath(e.folderPath);
 			if (folderBrowsePath === "") {
 				scopeSongs.push(e);
@@ -735,9 +748,14 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
 				fullPath,
 				name: fullPath.split("/").pop() || fullPath,
 				songs: list,
-				durationSec: list.reduce((acc, item) => acc + (getMeta(item).duration || 0), 0)
+				durationSec: list.reduce((acc, item) => acc + (getMeta(item).duration || 0), 0),
+				isPinned: pinnedFolderSet.has(fullPath),
+				isExcluded: isFolderExcluded(fullPath)
 			};
-		}).filter((sf) => !q || sf.name.toLowerCase().includes(q) || sf.fullPath.toLowerCase().includes(q)).sort((a, b) => compareNatural(a.name, b.name));
+		}).filter((sf) => !q || sf.name.toLowerCase().includes(q) || sf.fullPath.toLowerCase().includes(q)).sort((a, b) => {
+			if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+			return compareNatural(a.name, b.name);
+		});
 		const sortedDirectSongs = sortLibraryItems(q ? directSongsAll.filter((e) => {
 			const m = getMeta(e);
 			return m.title.toLowerCase().includes(q) || m.artist.toLowerCase().includes(q) || m.album.toLowerCase().includes(q) || e.name.toLowerCase().includes(q);
@@ -761,13 +779,15 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
 			directSongs: sortedDirectSongs
 		};
 	}, [
-		songEntries,
+		allNonAudiobookEntries,
 		trackMetaMap,
 		activePagerIndex,
 		folderBrowsePath,
 		folderListSearch,
 		sortState,
-		normalizeAudioFolderPath
+		normalizeAudioFolderPath,
+		pinnedFolderSet,
+		isFolderExcluded
 	]);
 	const artistsList = useMemo(() => {
 		if (Math.abs(activePagerIndex - 6) > 1) return [];
@@ -2672,6 +2692,24 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
                         {folderBrowsePath ? "Upload Songs Here" : "Upload Folder"}
                       </span>
                     </button>
+                    {folderBrowsePath && onTogglePinFolder && <button type="button" onClick={() => {
+																	setFolderMenuOpen(false);
+																	onTogglePinFolder(folderBrowsePath);
+																}} className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs font-medium text-zinc-100 hover:bg-zinc-800">
+                      <Pin className="h-3.5 w-3.5" style={{ color: pinnedFolderSet.has(folderBrowsePath) ? theme.accentLight : undefined }} />
+                      <span>
+                        {pinnedFolderSet.has(folderBrowsePath) ? "Unpin folder" : "Pin folder to top"}
+                      </span>
+                    </button>}
+                    {folderBrowsePath && onToggleExcludeFolder && <button type="button" onClick={() => {
+																	setFolderMenuOpen(false);
+																	onToggleExcludeFolder(folderBrowsePath);
+																}} className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs font-medium text-zinc-100 hover:bg-zinc-800">
+                      {isFolderExcluded(folderBrowsePath) ? <Eye className="h-3.5 w-3.5 text-emerald-400" /> : <EyeOff className="h-3.5 w-3.5 text-amber-300" />}
+                      <span>
+                        {isFolderExcluded(folderBrowsePath) ? "Include in Songs tab" : "Exclude from Songs tab"}
+                      </span>
+                    </button>}
                   </div>
                 </>}
               </div>
@@ -2702,22 +2740,35 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
             {folderViewState.subfolders.length === 0 && folderViewState.directSongs.length === 0 ? <p className="px-6 py-12 text-center text-sm text-zinc-500">
               {folderListSearch.trim() ? "No matching folders or songs." : "No folders found here yet."}
             </p> : <>
-              {folderViewState.subfolders.length > 0 && <div className={isPcLayout ? "grid grid-cols-2 gap-2.5 px-2 py-3 xl:grid-cols-3" : "py-1"}>
-                {folderViewState.subfolders.map((sub) => <button key={sub.fullPath} type="button" onClick={() => {
+              {folderViewState.subfolders.length > 0 && <div className={isPcLayout ? "grid grid-cols-2 gap-2.5 px-2 py-3 xl:grid-cols-3" : "divide-y divide-zinc-900/60 py-1"}>
+                {folderViewState.subfolders.map((sub) => <div key={sub.fullPath} className={`flex min-h-[54px] w-full items-center justify-between gap-2 transition-colors ${isPcLayout ? "rounded-xl border border-zinc-800/70 bg-zinc-950/60 pl-4 pr-1.5 py-2 hover:border-zinc-700 hover:bg-zinc-900/80" : "pl-5 pr-2 py-1.5 hover:bg-zinc-900/50"} ${sub.isExcluded ? "opacity-55" : ""}`}>
+                  <button type="button" onClick={() => {
 													setFolderBrowsePath(sub.fullPath);
 													setFolderListSearch("");
 													setFolderMenuOpen(false);
-												}} className={`flex min-h-[54px] w-full items-center justify-between gap-3 text-left transition-colors ${isPcLayout ? "rounded-xl border border-zinc-800/70 bg-zinc-950/60 px-4 py-2.5 hover:border-zinc-700 hover:bg-zinc-900/80" : "px-5 py-2 hover:bg-zinc-900/50"}`}>
-                  <div className="flex min-w-0 items-center gap-4">
-                    <Folder className="h-5 w-5 shrink-0 text-zinc-100" />
-                    <span className="truncate text-[15px] font-medium text-zinc-100">
-                      {sub.name}
-                    </span>
+												}} className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3.5 text-left">
+                    <Folder className="h-5 w-5 shrink-0" style={sub.isPinned ? { color: theme.accentLight } : { color: "#f4f4f5" }} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[15px] font-medium text-zinc-100">
+                        {sub.name}
+                      </p>
+                      <p className="truncate font-mono text-[11px] text-zinc-400 tabular-nums">
+                        {sub.songs.length} {sub.songs.length === 1 ? "song" : "songs"}
+                        {sub.durationSec > 0 ? ` · ${formatDuration(sub.durationSec)}` : ""}
+                        {sub.isPinned ? " · Pinned" : ""}
+                        {sub.isExcluded ? " · Excluded" : ""}
+                      </p>
+                    </div>
+                  </button>
+                  <div className="flex shrink-0 items-center">
+                    {onTogglePinFolder && <button type="button" onClick={() => onTogglePinFolder(sub.fullPath)} aria-label={sub.isPinned ? `Unpin ${sub.name}` : `Pin ${sub.name}`} title={sub.isPinned ? "Unpin folder" : "Pin folder to top"} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-white">
+                      <Pin className="h-4 w-4" style={sub.isPinned ? { color: theme.accentLight } : undefined} />
+                    </button>}
+                    {onToggleExcludeFolder && <button type="button" onClick={() => onToggleExcludeFolder(sub.fullPath)} aria-label={sub.isExcluded ? `Include ${sub.name} in Songs` : `Exclude ${sub.name} from Songs`} title={sub.isExcluded ? "Include in Songs tab" : "Exclude from Songs tab"} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-white">
+                      {sub.isExcluded ? <Eye className="h-4 w-4 text-emerald-400" /> : <EyeOff className="h-4 w-4" />}
+                    </button>}
                   </div>
-                  {isPcLayout && <span className="shrink-0 font-mono text-xs text-zinc-500 tabular-nums">
-                    {sub.songs.length}
-                  </span>}
-                </button>)}
+                </div>)}
               </div>}
               {folderViewState.directSongs.length > 0 && <div className="divide-y divide-zinc-900/80 border-t border-zinc-900/70">
                 {folderViewState.directSongs.map((entry) => renderSongRow(entry, folderViewState.directSongs.map((s) => s.id)))}
@@ -4579,6 +4630,19 @@ export const AudioWorkspace = ({ audioEntries, videoEntries, videoMetaMap = {}, 
             {gestureLockEnabled ? "On" : "Off"}
           </span>
         </button>
+        {onOpenBackupRestore && <button type="button" onClick={() => {
+										setShowPlayerSettings(false);
+										onOpenBackupRestore("backup");
+									}} className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl border border-emerald-500/35 bg-emerald-950/20 px-3.5 text-left text-sm text-zinc-100 hover:bg-emerald-950/35">
+          <span className="flex items-center gap-3">
+            <ArchiveRestore className="h-4 w-4 shrink-0 text-emerald-300" />
+            <span>
+              <span className="block font-medium text-white">Backup & Restore</span>
+              <span className="block text-[11px] text-emerald-200/80">Settings, play counts & timestamps, folders, playlists & queue</span>
+            </span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-emerald-300" />
+        </button>}
         <button type="button" onClick={() => {
 										setShowPlayerSettings(false);
 										onExportStandaloneHtml();

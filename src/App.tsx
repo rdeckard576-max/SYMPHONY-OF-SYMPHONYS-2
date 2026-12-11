@@ -1,5 +1,6 @@
 import { ArtworkEditorModal } from "./components/ArtworkEditorModal";
 import { AudioWorkspace } from "./components/AudioWorkspace";
+import { BackupRestoreModal } from "./components/BackupRestoreModal";
 import { FilesWorkspace } from "./components/FilesWorkspace";
 import { GestureLockModal } from "./components/GestureLockModal";
 import { GestureSecurityModal } from "./components/GestureSecurityModal";
@@ -20,7 +21,7 @@ import { blobToLockScreenDataUrl, clearAndroidMediaNotification, configureNative
 import { checkNativeStoragePermissions, createNativeFolder, dataUrlToBlob, deleteNativeFile, getNativeAudioMetadata, getNativeVideoMetadata, isNativeAndroidStorageAvailable, renameNativeFile, requestNativeOverlayPermission, requestNativeStorageAccess, requestVideoHardwareAcceleration, saveNativeDownloadFile, scanNativeInternalStorage, writeNativeAudioFilePreservingDate } from "./lib/nativeStorage";
 import { DEFAULT_PDF_THEME, PDF_THEME_PRESETS, generatePdfThumbnail } from "./lib/pdfEngine";
 import { compareFolderPaths, compareNatural } from "./lib/sorting";
-import { DEFAULT_AMBIENT_AUDIO_CONFIG, DEFAULT_PERMISSIONS, DEFAULT_WALLPAPER_CONFIG, clampWallpaperIntervalMinutes, clearAllUploadedLibraryData, deleteFallbackFile, deletePdfState, deletePlaylist, deleteTrackRecord, deleteUniverseImage, deleteWallpaper, exportLibraryBackup, importLibraryBackup, loadActivePdfTheme, loadActiveVoiceReaderId, loadActiveVoiceReaderIdSync, loadAllTrackRecords, loadAmbientAudioConfig, loadCachedLibrarySnapshot, loadCustomVoiceReaders, loadCustomVoiceReadersSync, loadFallbackFiles, loadGestureLockSettings, loadPdfStates, loadPermissions, loadPlaylists, loadRootDirectoryHandle, loadSavedLinks, loadTtsServerUrl, loadUniverseImages, loadWallpaperConfig, loadWallpaperFolders, loadWallpapers, requestPersistentStorage, saveActivePdfTheme, saveActiveVoiceReaderId, saveAmbientAudioConfig, saveCachedLibrarySnapshot, saveCustomVoiceReaders, saveFallbackFilesBatch, saveGestureLockSettings, savePdfState, savePermissions, savePlaylist, saveRootDirectoryHandle, saveSavedLinks, saveTrackRecord, saveTtsServerUrl, saveUniverseImage, saveWallpaper, saveWallpaperConfig, saveWallpaperFolders, trackMetadataFromRecord, updateFallbackFileData } from "./lib/storage";
+import { DEFAULT_AMBIENT_AUDIO_CONFIG, DEFAULT_FOLDER_PREFERENCES, DEFAULT_PERMISSIONS, DEFAULT_WALLPAPER_CONFIG, clampWallpaperIntervalMinutes, clearAllUploadedLibraryData, deleteFallbackFile, deletePdfState, deletePlaylist, deleteTrackRecord, deleteUniverseImage, deleteWallpaper, exportLibraryBackup, importLibraryBackup, inspectLibraryBackup, loadActivePdfTheme, loadActiveVoiceReaderId, loadActiveVoiceReaderIdSync, loadAllTrackRecords, loadAmbientAudioConfig, loadCachedLibrarySnapshot, loadCustomVoiceReaders, loadCustomVoiceReadersSync, loadFallbackFiles, loadFolderPreferences, loadGestureLockSettings, loadLastBackupAtSync, loadPdfStates, loadPermissions, loadPlaylists, loadRootDirectoryHandle, loadSavedLinks, loadTtsServerUrl, loadUniverseImages, loadWallpaperConfig, loadWallpaperFolders, loadWallpapers, normalizeFolderPrefPath, requestPersistentStorage, saveActivePdfTheme, saveActiveVoiceReaderId, saveAmbientAudioConfig, saveCachedLibrarySnapshot, saveCustomVoiceReaders, saveFallbackFilesBatch, saveFolderPreferences, saveGestureLockSettings, savePdfState, savePermissions, savePlaylist, saveRootDirectoryHandle, saveSavedLinks, saveTrackRecord, saveTtsServerUrl, saveUniverseImage, saveWallpaper, saveWallpaperConfig, saveWallpaperFolders, trackMetadataFromRecord, updateFallbackFileData } from "./lib/storage";
 import { getCachedUniversalAudio, isDirectJsDecodableExtension, prepareUniversalAudioPlayback, probeUniversalAudioMetaAndTags, shouldPreferUniversalAudioDecode, shouldPreferUniversalAudioDecodeAsync } from "./lib/universalAudioEngine";
 import { extractVideoThumbnailAndMeta } from "./lib/videoThumbnail";
 import { DEFAULT_AI_VOICE_READERS } from "./lib/voiceReaders";
@@ -28,7 +29,7 @@ import { FileCode2, FileText, FolderOpen, HardDrive, Lock, Maximize2, Monitor, M
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ReactNode } from "react";
-import type { AmbientAudioConfig, AudioEngineSettings, FileEntry, GestureLockSettings, PdfDocState, PdfThemeId, PermissionsState, Playlist, PlaylistWallpaperRule, SavedLink, SmartPlaylistRule, TrackMetadata, TrackRecord, VoiceReaderProfile, WallpaperConfig, WallpaperFolder, WallpaperItem, WallpaperPalette, WorkspaceTab } from "./types";
+import type { AmbientAudioConfig, AudioEngineSettings, BackupCategory, BackupRestoreMode, FileEntry, FolderPreferences, GestureLockSettings, PdfDocState, PdfThemeId, PermissionsState, Playlist, PlaylistWallpaperRule, SavedLink, SmartPlaylistRule, TrackMetadata, TrackRecord, VoiceReaderProfile, WallpaperConfig, WallpaperFolder, WallpaperItem, WallpaperPalette, WorkspaceTab } from "./types";
 
 interface GesturePromptState {
 	open: boolean;
@@ -56,6 +57,10 @@ export default function App() {
 	const [libraryHydrating, setLibraryHydrating] = useState(true);
 	const [permissions, setPermissions] = useState<PermissionsState>(DEFAULT_PERMISSIONS);
 	const [permissionsOpen, setPermissionsOpen] = useState(false);
+	const [folderPrefs, setFolderPrefs] = useState<FolderPreferences>(DEFAULT_FOLDER_PREFERENCES);
+	const [backupModalState, setBackupModalState] = useState<{ open: boolean; tab: "backup" | "restore" }>({ open: false, tab: "backup" });
+	const [lastBackupAt, setLastBackupAt] = useState<number>(() => loadLastBackupAtSync());
+	const [restoreRevision, setRestoreRevision] = useState(0);
 	const [trackRecords, setTrackRecords] = useState<Record<string, TrackRecord>>({});
 	const [coverUrls, setCoverUrls] = useState<Record<string, string>>({});
 	const [playlists, setPlaylists] = useState<Playlist[]>([]);
@@ -772,7 +777,7 @@ export default function App() {
 				const pdfStatesPromise = safeLoad(loadPdfStates, {});
 				const uniImgsPromise = safeLoad(loadUniverseImages, {});
 				const fallbackFilesPromise = safeLoad(loadFallbackFiles, []);
-				const [perms, pls, wpCfg, wpFolders, pdfTheme, links, customReaders, activeReaderId, savedHandle, cachedSnapshot, gestureCfg, savedTtsUrl] = await Promise.all([
+				const [perms, pls, wpCfg, wpFolders, pdfTheme, links, customReaders, activeReaderId, savedHandle, cachedSnapshot, gestureCfg, savedTtsUrl, loadedFolderPrefs] = await Promise.all([
 					safeLoad(loadPermissions, DEFAULT_PERMISSIONS),
 					safeLoad(loadPlaylists, []),
 					safeLoad(loadWallpaperConfig, DEFAULT_WALLPAPER_CONFIG),
@@ -784,7 +789,8 @@ export default function App() {
 					safeLoad(loadRootDirectoryHandle, null),
 					safeLoad(loadCachedLibrarySnapshot, null),
 					safeLoad(loadGestureLockSettings, DEFAULT_GESTURE_LOCK_SETTINGS),
-					safeLoad(loadTtsServerUrl, "")
+					safeLoad(loadTtsServerUrl, ""),
+					safeLoad(loadFolderPreferences, DEFAULT_FOLDER_PREFERENCES)
 				]);
 				if (cancelled) return;
 				setPermissions(perms);
@@ -805,6 +811,7 @@ export default function App() {
 				setActiveVoiceReaderId(activeReaderId);
 				setGestureLockSettings(gestureCfg);
 				setTtsServerUrl(savedTtsUrl);
+				setFolderPrefs(loadedFolderPrefs);
 				const cachedEntries = (cachedSnapshot === null || cachedSnapshot === undefined ? undefined : cachedSnapshot.entries) || [];
 				const cachedFolders = (cachedSnapshot === null || cachedSnapshot === undefined ? undefined : cachedSnapshot.folders) || [];
 				if (cachedEntries.length > 0) {
@@ -1944,9 +1951,74 @@ export default function App() {
 		await clearAllUploadedLibraryData();
 		showToast("Deleted all uploaded songs, videos, PDFs, and cached library data");
 	};
-	const handleExportLibraryBackup = async () => {
+	const handleTogglePinFolder = useCallback((rawPath: string) => {
+		const norm = normalizeFolderPrefPath(rawPath);
+		if (!norm) return;
+		const folderLabel = norm.split("/").pop() || norm;
+		setFolderPrefs((prev) => {
+			const exists = prev.pinnedFolders.includes(norm);
+			const next: FolderPreferences = {
+				...prev,
+				pinnedFolders: exists ? prev.pinnedFolders.filter((p) => p !== norm) : [norm, ...prev.pinnedFolders]
+			};
+			void saveFolderPreferences(next);
+			showToast(exists ? `Unpinned "${folderLabel}"` : `Pinned "${folderLabel}" to top of Folders`);
+			return next;
+		});
+	}, [showToast]);
+	const handleToggleExcludeFolder = useCallback((rawPath: string) => {
+		const norm = normalizeFolderPrefPath(rawPath);
+		if (!norm) return;
+		const folderLabel = norm.split("/").pop() || norm;
+		setFolderPrefs((prev) => {
+			const exists = prev.excludedFolders.includes(norm);
+			const next: FolderPreferences = {
+				...prev,
+				excludedFolders: exists ? prev.excludedFolders.filter((p) => p !== norm) : [...prev.excludedFolders, norm]
+			};
+			void saveFolderPreferences(next);
+			showToast(exists ? `Included "${folderLabel}" back in Songs` : `Excluded "${folderLabel}" from Songs tab`);
+			return next;
+		});
+	}, [showToast]);
+	const handleOpenBackupRestore = useCallback((tab: "backup" | "restore" = "backup") => {
+		setBackupModalState({ open: true, tab });
+	}, []);
+	const backupLiveStats = useMemo(() => {
+		const recs = Object.values(trackRecords);
+		let playedTracks = 0;
+		let totalPlays = 0;
+		for (const r of recs) {
+			const pc = r.playCount || 0;
+			const lpa = r.lastPlayedAt || 0;
+			if (pc > 0 || lpa > 0) playedTracks++;
+			totalPlays += pc;
+		}
+		return {
+			playedTracks,
+			totalPlays,
+			trackRecords: recs.length,
+			foldersCount: folders.length,
+			pinnedFolders: folderPrefs.pinnedFolders.length,
+			excludedFolders: folderPrefs.excludedFolders.length,
+			lockedFolders: gestureLockSettings.lockedFolderPaths.length,
+			playlistsCount: playlists.length,
+			queueCount: queueIds.length,
+			pdfsCount: Object.keys(pdfStates).length,
+			linksCount: savedLinks.length,
+			wallpapersCount: wallpapers.length,
+			lastBackupAt
+		};
+	}, [trackRecords, folders.length, folderPrefs, gestureLockSettings.lockedFolderPaths.length, playlists.length, queueIds.length, pdfStates, savedLinks.length, wallpapers.length, lastBackupAt]);
+	const handleExportLibraryBackup = async (categories: BackupCategory[] = ["settings", "playStats", "folders", "playlists", "pdfAndVoice"]) => {
 		try {
-			const json = await exportLibraryBackup();
+			const json = await exportLibraryBackup(categories, {
+				entries: entriesRef.current,
+				folders,
+				queueIds,
+				currentTrackId
+			});
+			setLastBackupAt(loadLastBackupAtSync() || Date.now());
 			const fileName = `fang-of-justice-backup-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.json`;
 			if (isNativeAndroidStorageAvailable()) {
 				const res = await saveNativeDownloadFile(fileName, json, "application/json");
@@ -1970,22 +2042,32 @@ export default function App() {
 			showToast("Could not export library backup");
 		}
 	};
-	const handleImportLibraryBackup = async (file: File) => {
+	const handleInspectBackupFile = async (file: File) => {
+		const rawText = await file.text();
+		return inspectLibraryBackup(rawText);
+	};
+	const handleConfirmRestoreBackup = async (rawJson: string, categories: BackupCategory[], mode: BackupRestoreMode) => {
 		try {
-			const summary = await importLibraryBackup(await file.text());
-			const [perms, records, pls, wpCfg, wpFolders, pdfs, pdfTheme, links, customReaders, activeReaderId, gestureCfg, savedTtsUrl] = await Promise.all([
+			const summary = await importLibraryBackup(rawJson, {
+				categories,
+				mode,
+				currentEntries: entriesRef.current
+			});
+			const [perms, records, pls, wpCfg, wpFolders, wps, pdfs, pdfTheme, links, customReaders, activeReaderId, gestureCfg, savedTtsUrl, nextFolderPrefs] = await Promise.all([
 				loadPermissions(),
 				loadAllTrackRecords(),
 				loadPlaylists(),
 				loadWallpaperConfig(),
 				loadWallpaperFolders(),
+				loadWallpapers(),
 				loadPdfStates(),
 				loadActivePdfTheme(),
 				loadSavedLinks(),
 				loadCustomVoiceReaders(),
 				loadActiveVoiceReaderId(),
 				loadGestureLockSettings(),
-				loadTtsServerUrl()
+				loadTtsServerUrl(),
+				loadFolderPreferences()
 			]);
 			trackRecordsRef.current = records;
 			setPermissions(perms);
@@ -1993,6 +2075,7 @@ export default function App() {
 			setPlaylists(pls);
 			setWallpaperFolders(wpFolders);
 			setWallpaperConfig(wpCfg);
+			setWallpapers(wps);
 			setPdfStates(pdfs);
 			setActivePdfTheme(pdfTheme);
 			setSavedLinks(links);
@@ -2000,9 +2083,50 @@ export default function App() {
 			setActiveVoiceReaderId(activeReaderId);
 			setGestureLockSettings(gestureCfg);
 			setTtsServerUrl(savedTtsUrl);
-			showToast(`Restored ${summary.playlistsRestored} playlist(s), ${summary.tracksRestored} track(s), and ${summary.pdfsRestored} PDF state(s)`);
+			setFolderPrefs(nextFolderPrefs);
+			if (categories.includes("settings")) {
+				const nextAudio = loadAudioEngineSettings();
+				setAudioSettings(nextAudio);
+				syncAudioDsp(audioRef.current, nextAudio);
+				setAmbientAudioConfig(loadAmbientAudioConfig());
+				try {
+					const abSpeed = parseFloat(localStorage.getItem("symphony_audiobook_speed_v1") || "1");
+					if (Number.isFinite(abSpeed) && abSpeed >= .5 && abSpeed <= 3) setAudiobookSpeed(abSpeed);
+					const autoMinRaw = localStorage.getItem("symphony_auto_audiobook_min_v1");
+					if (autoMinRaw !== null) {
+						const parsedMin = parseInt(autoMinRaw, 10);
+						if (Number.isFinite(parsedMin) && parsedMin >= 0 && parsedMin <= 300) setAutoAudiobookMinMinutes(parsedMin);
+					}
+					setPdfSoundEnabled(localStorage.getItem("kurodeck_pdf_sound") !== "0");
+					const savedLayout = localStorage.getItem("symphony_device_layout_mode_v1");
+					if (savedLayout === "pc" || savedLayout === "android" || savedLayout === "auto") setLayoutMode(savedLayout);
+				} catch {}
+			}
+			if (categories.includes("playlists")) {
+				try {
+					const qRaw = localStorage.getItem("symphony_queue_ids_v1");
+					if (qRaw) {
+						const parsedQ = JSON.parse(qRaw);
+						if (Array.isArray(parsedQ)) setQueueIds(parsedQ.filter((x): x is string => typeof x === "string"));
+					}
+					const lastTid = localStorage.getItem("symphony_last_track_id_v1");
+					if (lastTid && audioEntriesRef.current.some((e) => e.id === lastTid)) {
+						setCurrentTrackId(lastTid);
+					}
+				} catch {}
+			}
+			setRestoreRevision((n) => n + 1);
+			const parts: string[] = [];
+			if (summary.tracksRestored > 0) parts.push(`${summary.tracksRestored} track stat(s)`);
+			if (summary.playlistsRestored > 0) parts.push(`${summary.playlistsRestored} playlist(s)`);
+			if (summary.foldersRestored > 0) parts.push(`${summary.foldersRestored} folder rule(s)`);
+			if (summary.settingsRestored > 0) parts.push(`${summary.settingsRestored} setting(s)`);
+			if (summary.pdfsRestored > 0) parts.push(`${summary.pdfsRestored} PDF state(s)`);
+			if (summary.wallpapersRestored > 0) parts.push(`${summary.wallpapersRestored} wallpaper(s)`);
+			showToast(parts.length > 0 ? `Restored ${parts.join(" · ")}` : "Backup applied cleanly");
 		} catch (err) {
 			showToast(err instanceof Error ? err.message : "Could not restore backup file");
+			throw err;
 		}
 	};
 	const persistAudiobookProgress = useCallback((trackId: string, posSec: number, durSec: number, forceCompleted = false) => {
@@ -2491,6 +2615,7 @@ export default function App() {
 			}
 		}
 		if (resolvedDur > 0 && currentTrackIdRef.current === trackId) setDuration(resolvedDur);
+		const playNow = Date.now();
 		const updated = {
 			...prev,
 			id: trackId,
@@ -2505,7 +2630,11 @@ export default function App() {
 			hasCustomCover: prev === null || prev === undefined ? undefined : prev.hasCustomCover,
 			metaParserVersion: 4,
 			playCount: ((prev === null || prev === undefined ? undefined : prev.playCount) || 0) + 1,
-			lastPlayedAt: Date.now(),
+			lastPlayedAt: playNow,
+			playHistory: [...(prev?.playHistory || []).slice(-49), playNow],
+			relativePath: target.relativePath,
+			folderPath: target.folderPath,
+			fileName: target.name,
 			addedAt: (prev === null || prev === undefined ? undefined : prev.addedAt) || target.lastModified,
 			isFavorite: (prev === null || prev === undefined ? undefined : prev.isFavorite) || false,
 			resumePositionSec: (options === null || options === undefined ? undefined : options.restart) ? 0 : (prev === null || prev === undefined ? undefined : prev.resumePositionSec) || 0,
@@ -4140,7 +4269,7 @@ export default function App() {
       <button type="button" onClick={() => void handleReconnectSavedFolder()} className="min-h-[36px] shrink-0 rounded-lg bg-amber-300 px-3 text-xs font-semibold text-zinc-950">Reconnect</button>
     </div>}
     <div className="min-h-0 flex-1 overflow-hidden">
-      {workspace === "audio" && <AudioWorkspace audioEntries={audioEntries} folders={folders} trackMetaMap={trackMetaMap} playlists={playlists} activePlaylistId={activePlaylistId} wallpaperFolders={wallpaperFolders} onRotateWallpaperNow={() => handleRotateWallpaperNow()} queueIds={queueIds} currentTrackId={currentTrackId} isPlaying={isPlaying} currentTime={currentTime} duration={duration} shuffle={shuffle} repeatMode={repeatMode} volume={volume} hasLiveFolder={Boolean(rootHandle) || nativeStorageConnected} wallpaperActive={isWallpaperVisible} wallpaperPalette={visibleWallpaperPalette} deviceDimension={deviceDimension} deviceLayoutMode={layoutMode} onChangeDeviceLayoutMode={setLayoutMode} onOpenPermissions={() => setPermissionsOpen(true)} onScanPhoneSongs={handleScanPhoneSongs} onScanFallbackDirectory={handlePickFallbackDirectory} scanningPhone={syncing} libraryHydrating={libraryHydrating} onRescanOriginalMetadata={handleRescanOriginalArtAndDates} onPlayTrack={(id, listIds, options) => void playTrackById(id, listIds, options)} onTogglePlayPause={handleTogglePlayPause} onPrevTrack={handlePrevTrack} onNextTrack={handleNextTrack} onSeek={handleSeek} audiobookSpeed={audiobookSpeed} onChangeAudiobookSpeed={handleChangeAudiobookSpeed} onResetAudiobookProgress={(id) => void handleResetAudiobookProgress(id)} onAddAudiobookBookmark={(id, sec, label) => void handleAddAudiobookBookmark(id, sec, label)} onDeleteAudiobookBookmark={(id, bId) => void handleDeleteAudiobookBookmark(id, bId)} onUploadAudioFiles={handleUploadAudioFromWorkspace} onSetTracksAudiobook={handleSetTracksAudiobook} wallpaperConfig={wallpaperConfig} onUpdateWallpaperConfig={handleUpdateWallpaperConfig} onSetSongAsBackground={handleSetSongAsBackground} onToggleShuffle={() => setShuffle((s) => !s)} onCycleRepeat={() => setRepeatMode((m) => m === "off" ? "all" : m === "all" ? "one" : "off")} onChangeVolume={handleVolumeChange} onToggleFavorite={(id) => void handleToggleFavorite(id)} onAddToQueue={(id, playNext) => {
+      {workspace === "audio" && <AudioWorkspace key={`audio-${restoreRevision}`} audioEntries={audioEntries} folders={folders} folderPrefs={folderPrefs} onTogglePinFolder={handleTogglePinFolder} onToggleExcludeFolder={handleToggleExcludeFolder} onOpenBackupRestore={handleOpenBackupRestore} trackMetaMap={trackMetaMap} playlists={playlists} activePlaylistId={activePlaylistId} wallpaperFolders={wallpaperFolders} onRotateWallpaperNow={() => handleRotateWallpaperNow()} queueIds={queueIds} currentTrackId={currentTrackId} isPlaying={isPlaying} currentTime={currentTime} duration={duration} shuffle={shuffle} repeatMode={repeatMode} volume={volume} hasLiveFolder={Boolean(rootHandle) || nativeStorageConnected} wallpaperActive={isWallpaperVisible} wallpaperPalette={visibleWallpaperPalette} deviceDimension={deviceDimension} deviceLayoutMode={layoutMode} onChangeDeviceLayoutMode={setLayoutMode} onOpenPermissions={() => setPermissionsOpen(true)} onScanPhoneSongs={handleScanPhoneSongs} onScanFallbackDirectory={handlePickFallbackDirectory} scanningPhone={syncing} libraryHydrating={libraryHydrating} onRescanOriginalMetadata={handleRescanOriginalArtAndDates} onPlayTrack={(id, listIds, options) => void playTrackById(id, listIds, options)} onTogglePlayPause={handleTogglePlayPause} onPrevTrack={handlePrevTrack} onNextTrack={handleNextTrack} onSeek={handleSeek} audiobookSpeed={audiobookSpeed} onChangeAudiobookSpeed={handleChangeAudiobookSpeed} onResetAudiobookProgress={(id) => void handleResetAudiobookProgress(id)} onAddAudiobookBookmark={(id, sec, label) => void handleAddAudiobookBookmark(id, sec, label)} onDeleteAudiobookBookmark={(id, bId) => void handleDeleteAudiobookBookmark(id, bId)} onUploadAudioFiles={handleUploadAudioFromWorkspace} onSetTracksAudiobook={handleSetTracksAudiobook} wallpaperConfig={wallpaperConfig} onUpdateWallpaperConfig={handleUpdateWallpaperConfig} onSetSongAsBackground={handleSetSongAsBackground} onToggleShuffle={() => setShuffle((s) => !s)} onCycleRepeat={() => setRepeatMode((m) => m === "off" ? "all" : m === "all" ? "one" : "off")} onChangeVolume={handleVolumeChange} onToggleFavorite={(id) => void handleToggleFavorite(id)} onAddToQueue={(id, playNext) => {
 									setQueueIds((prev) => {
 										const filtered = prev.filter((x) => x !== id);
 										if (playNext && currentTrackId) {
@@ -4311,7 +4440,7 @@ export default function App() {
 									for (const rec of updatedEntries) saveTrackRecord(rec);
 									showToast("Cleared recently played history");
 								}} onDeleteFile={handleDeleteFile} onDeleteFiles={handleDeleteFiles} gestureLockEnabled={isGestureLockActive} onOpenGestureSecurity={handleOpenGestureSecurity} onExportStandaloneHtml={() => void handleExportStandaloneHtml()} audioSettings={audioSettings} onUpdateAudioSettings={handleUpdateAudioSettings} onShowToast={showToast} />}
-      {workspace === "pdf" && <PdfWorkspace pdfEntries={pdfEntries} libraryHydrating={libraryHydrating} pdfStates={pdfStates} activeTheme={activePdfTheme} universeImages={universeImages} generatingThemeId={generatingThemeId} aiError={aiError} savedLinks={savedLinks} voiceReaders={allVoiceReaders} activeVoiceReaderId={activeVoiceReaderId} ttsServerUrl={ttsServerUrl} onSaveTtsServerUrl={(url) => {
+      {workspace === "pdf" && <PdfWorkspace key={`pdf-${restoreRevision}`} pdfEntries={pdfEntries} libraryHydrating={libraryHydrating} pdfStates={pdfStates} activeTheme={activePdfTheme} universeImages={universeImages} generatingThemeId={generatingThemeId} aiError={aiError} savedLinks={savedLinks} voiceReaders={allVoiceReaders} activeVoiceReaderId={activeVoiceReaderId} ttsServerUrl={ttsServerUrl} onSaveTtsServerUrl={(url) => {
 									setTtsServerUrl(url);
 									saveTtsServerUrl(url);
 									showToast(url ? "Saved Cloud TTS Server URL" : "Restored default Cloud TTS Server");
@@ -4403,7 +4532,7 @@ export default function App() {
 										void saveActiveVoiceReaderId("builtin:kore-audiobook");
 									}
 								}} onImportPdfFiles={handlePickMultipleFiles} onOpenPermissions={() => setPermissionsOpen(true)} onDeleteFile={handleDeleteFile} wallpaperActive={isWallpaperVisible} gestureLockEnabled={isGestureLockActive} lockPdfReader={gestureLockSettings.lockPdfReader} isSecurityUnlocked={isSecurityUnlocked} onOpenSecuritySettings={handleOpenGestureSecurity} onLockNow={lockSecurityNow} isPcLayout={isPcDimension} />}
-      {workspace === "files" && <FilesWorkspace allEntries={entries} libraryHydrating={libraryHydrating} folders={folders} trackMetaMap={trackMetaMap} videoMetaMap={videoMetaMap} pdfStates={pdfStates} hasLiveFolder={Boolean(rootHandle)} linkedFolderName={(rootHandle === null || rootHandle === undefined ? undefined : rootHandle.name) || null} realTimeSyncEnabled={permissions.realTimeSyncEnabled} syncing={syncing} onOpenPermissions={() => setPermissionsOpen(true)} onManualSync={() => syncLiveDirectory()} onCreateFolder={handleCreateFolder} onUploadToFolder={handleUploadToFolder} onRenameFile={handleRenameFile} onDeleteFile={handleDeleteFile} onDeleteFiles={handleDeleteFiles} onOpenAudio={(entry) => {
+      {workspace === "files" && <FilesWorkspace key={`files-${restoreRevision}`} allEntries={entries} libraryHydrating={libraryHydrating} folders={folders} trackMetaMap={trackMetaMap} videoMetaMap={videoMetaMap} pdfStates={pdfStates} hasLiveFolder={Boolean(rootHandle)} linkedFolderName={(rootHandle === null || rootHandle === undefined ? undefined : rootHandle.name) || null} realTimeSyncEnabled={permissions.realTimeSyncEnabled} syncing={syncing} onOpenPermissions={() => setPermissionsOpen(true)} onManualSync={() => syncLiveDirectory()} onCreateFolder={handleCreateFolder} onUploadToFolder={handleUploadToFolder} onRenameFile={handleRenameFile} onDeleteFile={handleDeleteFile} onDeleteFiles={handleDeleteFiles} onOpenAudio={(entry) => {
 									setWorkspace("audio");
 									playTrackById(entry.id, audioEntries.map((e) => e.id));
 								}} onPlayAudioBatch={(trackIds) => {
@@ -4523,7 +4652,8 @@ export default function App() {
 						})}
     </nav>}
   </main>
-  <PermissionsSheet open={permissionsOpen} onClose={() => setPermissionsOpen(false)} permissions={permissions} hasLiveFolder={Boolean(rootHandle) || nativeStorageConnected} linkedFolderName={(rootHandle === null || rootHandle === undefined ? undefined : rootHandle.name) || (nativeStorageConnected ? "Internal Storage" : null)} totalFilesCount={entries.length} reconciledDeletionsCount={reconciledDeletionsCount} nativeObserverActive={nativeObserverActive} onTogglePermission={handleTogglePermission} onToggleDisplayOverOtherApps={handleToggleDisplayOverOtherApps} onConnectLiveFolder={handleConnectLiveFolder} onPickFallbackDirectory={handlePickFallbackDirectory} onPickMultipleFiles={handlePickMultipleFiles} onManualSync={() => syncLiveDirectory()} onRescanOriginalMetadata={handleRescanOriginalArtAndDates} syncing={syncing} gestureLockSettings={gestureLockSettings} isSecurityUnlocked={isSecurityUnlocked} onOpenGestureSecurity={handleOpenGestureSecurity} onExportStandaloneHtml={() => void handleExportStandaloneHtml()} onExportBackup={handleExportLibraryBackup} onImportBackup={handleImportLibraryBackup} onClearAllUploadedData={handleClearAllUploadedData} />
+  <PermissionsSheet open={permissionsOpen} onClose={() => setPermissionsOpen(false)} permissions={permissions} hasLiveFolder={Boolean(rootHandle) || nativeStorageConnected} linkedFolderName={(rootHandle === null || rootHandle === undefined ? undefined : rootHandle.name) || (nativeStorageConnected ? "Internal Storage" : null)} totalFilesCount={entries.length} reconciledDeletionsCount={reconciledDeletionsCount} nativeObserverActive={nativeObserverActive} onTogglePermission={handleTogglePermission} onToggleDisplayOverOtherApps={handleToggleDisplayOverOtherApps} onConnectLiveFolder={handleConnectLiveFolder} onPickFallbackDirectory={handlePickFallbackDirectory} onPickMultipleFiles={handlePickMultipleFiles} onManualSync={() => syncLiveDirectory()} onRescanOriginalMetadata={handleRescanOriginalArtAndDates} syncing={syncing} gestureLockSettings={gestureLockSettings} isSecurityUnlocked={isSecurityUnlocked} onOpenGestureSecurity={handleOpenGestureSecurity} onExportStandaloneHtml={() => void handleExportStandaloneHtml()} onOpenBackupRestore={(tab) => { setPermissionsOpen(false); handleOpenBackupRestore(tab); }} onClearAllUploadedData={handleClearAllUploadedData} />
+  <BackupRestoreModal open={backupModalState.open} initialTab={backupModalState.tab} onClose={() => setBackupModalState((prev) => ({ ...prev, open: false }))} liveStats={backupLiveStats} folderPrefs={folderPrefs} onExportBackup={handleExportLibraryBackup} onInspectBackup={handleInspectBackupFile} onConfirmRestore={handleConfirmRestoreBackup} />
   <GestureSecurityModal open={gestureSecurityOpen} settings={gestureLockSettings} folders={folders} isUnlocked={isSecurityUnlocked} onClose={() => setGestureSecurityOpen(false)} onToggleEnableLock={handleToggleEnableGestureLock} onRequestChangePattern={handleRequestChangePattern} onUpdateSettings={updateGestureSettings} onToggleFolderLock={handleToggleFolderLock} onLockNow={lockSecurityNow} onUnlockSession={() => {
 					setGestureSecurityOpen(false);
 					requestSecurityUnlock("Unlock Session", "Draw your finger gesture to unlock protected areas", () => setGestureSecurityOpen(true));

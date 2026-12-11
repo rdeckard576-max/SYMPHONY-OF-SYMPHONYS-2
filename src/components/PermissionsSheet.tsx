@@ -4,7 +4,7 @@ import type { GestureLockSettings, PermissionsState } from "../types";
 import { ArrowLeft, ChevronRight, Download, FileCode2, FolderOpen, HardDrive, Image as ImageIcon, Layers, Lock, LockOpen, Music, RefreshCw, ShieldCheck, Trash2, Upload, X, Zap } from "lucide-react";
 import { useRef } from "react";
 
-export const PermissionsSheet = ({ open, onClose, permissions, hasLiveFolder, linkedFolderName, totalFilesCount, reconciledDeletionsCount, nativeObserverActive, onTogglePermission, onToggleDisplayOverOtherApps, onConnectLiveFolder, onPickFallbackDirectory, onPickMultipleFiles, onManualSync, onRescanOriginalMetadata, syncing, gestureLockSettings, isSecurityUnlocked, onOpenGestureSecurity, onExportStandaloneHtml, onExportBackup, onImportBackup, onClearAllUploadedData }: {
+export const PermissionsSheet = ({ open, onClose, permissions, hasLiveFolder, linkedFolderName, totalFilesCount, reconciledDeletionsCount, nativeObserverActive, onTogglePermission, onToggleDisplayOverOtherApps, onConnectLiveFolder, onPickFallbackDirectory, onPickMultipleFiles, onManualSync, onRescanOriginalMetadata, syncing, gestureLockSettings, isSecurityUnlocked, onOpenGestureSecurity, onExportStandaloneHtml, onOpenBackupRestore, onClearAllUploadedData }: {
 	open: boolean;
 	onClose: () => void;
 	permissions: PermissionsState;
@@ -25,13 +25,11 @@ export const PermissionsSheet = ({ open, onClose, permissions, hasLiveFolder, li
 	isSecurityUnlocked: boolean;
 	onOpenGestureSecurity: () => void;
 	onExportStandaloneHtml: () => void;
-	onExportBackup: () => Promise<void> | void;
-	onImportBackup: (file: File) => void;
+	onOpenBackupRestore: (tab?: "backup" | "restore") => void;
 	onClearAllUploadedData: () => void;
 }) => {
 	const dirInputRef = useRef<HTMLInputElement | null>(null);
 	const filesInputRef = useRef<HTMLInputElement | null>(null);
-	const backupInputRef = useRef<HTMLInputElement | null>(null);
 	if (!open) return null;
 	const canUseFsApi = supportsDirectoryPicker();
 	const reckoningActive = hasLiveFolder && permissions.realTimeSyncEnabled;
@@ -239,28 +237,17 @@ export const PermissionsSheet = ({ open, onClose, permissions, hasLiveFolder, li
       </div>
       <div className="space-y-2.5 border-t border-zinc-800/80 pt-4">
         <p className="text-xs font-medium text-amber-300/90">Backup & App Upgrades</p>
-        <p className="text-xs leading-relaxed text-zinc-400">Future APKs built from this project use the same upgrade key and update in place without uninstalling.</p>
+        <p className="text-xs leading-relaxed text-zinc-400">Back up settings, play counts & timestamps, folders, playlists, queue, and PDFs. Future APKs upgrade in place without losing data.</p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <button type="button" onClick={() => void onExportBackup()} className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-sm font-medium text-emerald-200 hover:bg-emerald-500/20 transition-colors">
+          <button type="button" onClick={() => onOpenBackupRestore("backup")} className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-sm font-medium text-emerald-200 hover:bg-emerald-500/20 transition-colors">
             <Download className="h-4 w-4 shrink-0" />
-            <span>Export Library Backup</span>
+            <span>Create Backup</span>
           </button>
-          <button type="button" onClick={() => {
-										var _backupInputRef$curre;
-										return (_backupInputRef$curre = backupInputRef.current) === null || _backupInputRef$curre === undefined ? undefined : _backupInputRef$curre.click();
-									}} className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-sm font-medium text-amber-200 hover:bg-amber-500/20 transition-colors">
+          <button type="button" onClick={() => onOpenBackupRestore("restore")} className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-sm font-medium text-amber-200 hover:bg-amber-500/20 transition-colors">
             <Upload className="h-4 w-4 shrink-0" />
-            <span>Restore Library Backup</span>
+            <span>Restore Backup</span>
           </button>
         </div>
-        <input ref={backupInputRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => {
-									var _e$target$files;
-									const file = (_e$target$files = e.target.files) === null || _e$target$files === undefined ? undefined : _e$target$files[0];
-									if (file) {
-										onImportBackup(file);
-										e.target.value = "";
-									}
-								}} />
       </div>
     </div>
   </div>

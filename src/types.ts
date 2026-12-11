@@ -60,6 +60,10 @@ export interface TrackRecord {
   metaParserVersion?: number;
   isAudiobook?: boolean;
   lyrics?: string;
+  playHistory?: number[];
+  relativePath?: string;
+  folderPath?: string;
+  fileName?: string;
 }
 
 export interface TrackMetadata {
@@ -85,6 +89,57 @@ export interface TrackMetadata {
   importedAt?: number;
   isAudiobook: boolean;
   lyrics?: string;
+  playHistory?: number[];
+}
+
+export interface FolderPreferences {
+  pinnedFolders: string[];
+  excludedFolders: string[];
+  lastBrowsePath?: string;
+}
+
+export type BackupCategory =
+  | 'settings'
+  | 'playStats'
+  | 'folders'
+  | 'playlists'
+  | 'pdfAndVoice'
+  | 'wallpapers';
+
+export type BackupRestoreMode = 'merge' | 'replace';
+
+export interface BackupInspectResult {
+  app: string;
+  version: number;
+  exportedAt: number;
+  rawJson: string;
+  counts: {
+    settingsKeys: number;
+    playedTracks: number;
+    totalPlays: number;
+    trackRecords: number;
+    folders: number;
+    pinnedFolders: number;
+    excludedFolders: number;
+    lockedFolders: number;
+    playlists: number;
+    queueTracks: number;
+    pdfStates: number;
+    savedLinks: number;
+    voiceReaders: number;
+    wallpapers: number;
+  };
+  availableCategories: Record<BackupCategory, boolean>;
+}
+
+export interface BackupRestoreSummary {
+  playlistsRestored: number;
+  tracksRestored: number;
+  matchedTracks: number;
+  pdfsRestored: number;
+  foldersRestored: number;
+  settingsRestored: number;
+  wallpapersRestored: number;
 }
 
 export interface SmartPlaylistRule {
