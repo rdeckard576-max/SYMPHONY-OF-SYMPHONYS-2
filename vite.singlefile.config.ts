@@ -113,8 +113,20 @@ function symphonySingleFilePostPlugin(): Plugin {
       if (cssBlocks.length > 0) {
         html = html.replace('</head>', () => `${cssBlocks.join('\n')}\n</head>`);
       }
+      const splashEmblemUri = encodeFileAsDataUri(
+        path.join(publicDir, 'assets/aistudio/940b45aeadec4d2483d6b23b423d7531_628f5071.jpg'),
+        'image/jpeg'
+      );
       if (jsBlocks.length > 0) {
-        html = html.replace('</body>', () => `${jsBlocks.join('\n')}\n</body>`);
+        const patchedJsBlocks = splashEmblemUri
+          ? jsBlocks.map((block) =>
+              block.replaceAll(
+                '/assets/aistudio/940b45aeadec4d2483d6b23b423d7531_628f5071.jpg',
+                splashEmblemUri
+              )
+            )
+          : jsBlocks;
+        html = html.replace('</body>', () => `${patchedJsBlocks.join('\n')}\n</body>`);
       }
 
       htmlAsset.source = html;
