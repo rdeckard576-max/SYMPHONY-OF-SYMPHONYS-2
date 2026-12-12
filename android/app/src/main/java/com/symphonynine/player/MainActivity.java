@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -13,15 +15,23 @@ import android.view.WindowManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
+    private static final int OLED_SYSTEM_BG = Color.parseColor("#09090b");
     private final Handler keepScreenHandler = new Handler(Looper.getMainLooper());
     private volatile long lastUserTouchMs = System.currentTimeMillis();
     private boolean activityResumed = false;
     private BroadcastReceiver screenStateReceiver;
+    private View systemInsetsTarget;
 
     private final Runnable enforceNaturalScreenTimeoutRunnable = new Runnable() {
         @Override
@@ -38,7 +48,12 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(InternalStoragePlugin.class);
         registerPlugin(MediaNotificationPlugin.class);
         super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
+        EdgeToEdge.enable(
+            this,
+            SystemBarStyle.dark(OLED_SYSTEM_BG),
+            SystemBarStyle.dark(OLED_SYSTEM_BG)
+        );
+        configureSystemBarInsets();
 
         lastUserTouchMs = System.currentTimeMillis();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
@@ -79,8 +94,47 @@ public class MainActivity extends BridgeActivity {
         activityResumed = true;
         lastUserTouchMs = System.currentTimeMillis();
         clearAllScreenWakeLocks();
+        if (systemInsetsTarget != null) {
+            ViewCompat.requestApplyInsets(systemInsetsTarget);
+        }
         keepScreenHandler.removeCallbacks(enforceNaturalScreenTimeoutRunnable);
         keepScreenHandler.postDelayed(enforceNaturalScreenTimeoutRunnable, 1500L);
+    }
+
+    private void configureSystemBarInsets() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+        View decor = getWindow().getDecorView();
+        if (decor != null) {
+            decor.setBackgroundColor(OLED_SYSTEM_BG);
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), decor);
+            if (controller != null) {
+                controller.setAppearanceLightStatusBars(false);
+                controller.setAppearanceLightNavigationBars(false);
+            }
+        }
+        View contentRoot = findViewById(android.R.id.content);
+        View target = null;
+        if (contentRoot instanceof ViewGroup && ((ViewGroup) contentRoot).getChildCount() > 0) {
+            target = ((ViewGroup) contentRoot).getChildAt(0);
+        } else if (getBridge() != null && getBridge().getWebView() != null && getBridge().getWebView().getParent() instanceof View) {
+            target = (View) getBridge().getWebView().getParent();
+        }
+        if (target != null) {
+            systemInsetsTarget = target;
+            target.setBackgroundColor(OLED_SYSTEM_BG);
+            ViewCompat.setOnApplyWindowInsetsListener(target, (v, windowInsets) -> {
+                Insets bars = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout()
+                    | WindowInsetsCompat.Type.ime()
+                );
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return WindowInsetsCompat.CONSUMED;
+            });
+            ViewCompat.requestApplyInsets(target);
+        }
     }
 
     @Override
